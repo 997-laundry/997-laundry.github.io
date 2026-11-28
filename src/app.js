@@ -1307,7 +1307,7 @@
 
   function openPage(pageId, skipNav) {
     if (me && PAGE_NEED[pageId] && !can(PAGE_NEED[pageId])) { if (pageId !== "dashboard") denied(); pageId = homePage(); }
-    currentPage = pageId;
+    currentPage = pageId; setTimeout(() => { try { if (typeof waStaffChip === "function") waStaffChip(waView.threads.filter(waNeedsStaff)); } catch (e) { /* ignore */ } }, 0);
     document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
     document.getElementById("page-" + pageId)?.classList.add("active");
     document.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.page === pageId));
@@ -8511,14 +8511,59 @@
     let b = btn.querySelector(".nav-count");
     if (!b) { b = document.createElement("span"); b.className = "nav-count"; btn.appendChild(b); }
     b.textContent = n; b.style.display = n ? "" : "none";
-    const waitingIds = waView.threads.filter((t) => t.waiting).map((t) => t.phone).sort().join(",");
-    if (waView.lastSeenWaiting !== null && waitingIds && waitingIds !== waView.lastSeenWaiting && waView.threads.some((t) => t.waiting && !waView.lastSeenWaiting.includes(t.phone))) {
-      toast(DL("💬 عميل على واتساب يحتاج موظف", "💬 A WhatsApp customer needs a person"));
+    const need = waView.threads.filter(waNeedsStaff);
+    const waitingIds = need.map((t) => t.phone).sort().join(",");
+    const fresh = waView.lastSeenWaiting !== null ? need.filter((t) => !waView.lastSeenWaiting.split(",").includes(t.phone)) : [];
+    if (fresh.length) {
+      const who = fresh.map((t) => waNameOf(t)).slice(0, 3).join("، ");
+      toast(DL(`🙋 عميل على واتساب يحتاج موظف: ${who}`, `🙋 A WhatsApp customer needs a person: ${who}`));
+      waAlert(DL("🙋 عميل يحتاج موظف", "🙋 A customer needs a person"), `${who} — ${String((fresh[0] && fresh[0].last_text) || "").slice(0, 80)}`);
+    } else if (need.length && waOldestWait(need) >= 5 && Date.now() - (waView.lastRemind || 0) > 3 * 60e3) {
+      waAlert(DL(`⏰ ${need.length} ينتظرون رداً`, `⏰ ${need.length} waiting for a reply`), DL(`أقدم عميل ينتظر من ${waOldestWait(need)} دقيقة`, `Oldest has waited ${waOldestWait(need)} min`), true);
     }
     waView.lastSeenWaiting = waitingIds;
+    waStaffChip(need);
+  }
+  // ⏱ كم دقيقة ينتظر العميل (من آخر رسالة له)
+  const waWaitMin = (t) => (t && t.last_at ? Math.max(0, Math.round((Date.now() - new Date(t.last_at).getTime()) / 60e3)) : 0);
+  const waOldestWait = (list) => list.reduce((m, t) => Math.max(m, waWaitMin(t)), 0);
+  const waNameOf = (t) => { const c = (t && t.customer_id ? customers.find((x) => x.id === t.customer_id) : null) || (t ? customers.find((x) => phoneMatches(x.phone, t.phone)) : null); return (c && c.name) || (t && t.name) || (t ? fmtPhone(t.phone) : ""); };
+  const waPref = (k, d) => { try { const v = localStorage.getItem("l997_wa_" + k); return v === null ? d : v === "1"; } catch (e) { return d; } };
+  const waSetPref = (k, v) => { try { localStorage.setItem("l997_wa_" + k, v ? "1" : "0"); } catch (e) { /* ignore */ } };
+  // 🔔 تنبيه: صوت + إشعار الجهاز (حتى لو الصفحة بالخلفية) — كل جهاز يختار من صفحة واتساب
+  function waAlert(title, body, reminder) {
+    if (reminder) waView.lastRemind = Date.now();
+    if (waPref("sound", true)) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          const ctx = waView.ac || (waView.ac = new AC());
+          if (ctx.state === "suspended") ctx.resume();
+          [0, 0.2, reminder ? null : 0.4].filter((x) => x !== null).forEach((t0, i) => {
+            const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sine"; o.frequency.value = [880, 1175, 1568][i];
+            o.connect(g); g.connect(ctx.destination);
+            g.gain.setValueAtTime(0.0001, ctx.currentTime + t0); g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t0 + 0.18);
+            o.start(ctx.currentTime + t0); o.stop(ctx.currentTime + t0 + 0.2);
+          });
+        }
+      } catch (e) { /* no sound on this device */ }
+    }
+    try { if (navigator.vibrate) navigator.vibrate(reminder ? 150 : [200, 100, 200]); } catch (e) { /* ignore */ }
+    try { if (waPref("notify", true) && "Notification" in window && window.Notification.permission === "granted" && (document.hidden || currentPage !== "whatsapp")) { const n = new window.Notification(title, { body, tag: "l997-wa", renotify: true, icon: "icon-192.png" }); n.onclick = () => { window.focus(); waView.filter = "staff"; openPage("whatsapp"); n.close(); }; } } catch (e) { /* ignore */ }
+  }
+  // شريط ثابت في كل الصفحات: عدد العملاء اللي ينتظرون موظف + عنوان التبويب يتغير
+  function waStaffChip(need) {
+    const base = document.title.replace(/^\(\d+\) 🙋 /, "");
+    document.title = need.length ? `(${need.length}) 🙋 ${base}` : base;
+    let chip = document.getElementById("waStaffChip");
+    if (!need.length || !me || currentPage === "whatsapp") { if (chip) chip.remove(); return; }
+    if (!chip) { chip = document.createElement("button"); chip.type = "button"; chip.id = "waStaffChip"; chip.className = "wa-staff-chip"; document.body.appendChild(chip); chip.onclick = () => { waView.filter = "staff"; const t = need.slice().sort((a, b) => waWaitMin(b) - waWaitMin(a))[0]; openPage("whatsapp"); if (t) setTimeout(() => waOpenThread(t.phone), 50); }; }
+    const old = waOldestWait(need);
+    chip.classList.toggle("late", old >= 10);
+    chip.innerHTML = `🙋 ${DL(`${need.length} ${need.length === 1 ? "عميل ينتظر" : "عملاء ينتظرون"} رد موظف`, `${need.length} waiting for a person`)} · ⏱ ${old} ${DL("د", "min")} — <b>${esc(waNameOf(need.slice().sort((a, b) => waWaitMin(b) - waWaitMin(a))[0]))}</b> ›`;
   }
   // فحص دوري خفيف (كل 30 ثانية) حتى يظهر عدد المحادثات التي تحتاج موظف في القائمة
-  setInterval(() => { try { if (me && cloudOn() && can("whatsapp_inbox") && (waCfg().enabled || waView.threads.length) && currentPage !== "whatsapp") waLoadThreads(); } catch (e) { /* ignore */ } }, 30000);
+  setInterval(() => { try { if (me && cloudOn() && can("whatsapp_inbox") && (waCfg().enabled || waView.threads.length) && currentPage !== "whatsapp") waLoadThreads(); } catch (e) { /* ignore */ } }, 20000);
   setTimeout(() => { try { if (me && cloudOn() && can("whatsapp_inbox")) waLoadThreads(); } catch (e) { /* ignore */ } }, 4000);
 
   async function waOpenThread(phone) {
@@ -8560,7 +8605,8 @@
       </ol><p class="section-note">${DL("الدليل الكامل: docs/whatsapp-ai-assistant.md", "Full guide: docs/whatsapp-ai-assistant.md")}</p></div>`;
     if (!cloudOn()) { root.innerHTML = setupCard(DL("المحادثات تعمل عبر السحابة — اربط النظام أولاً (ملف المنشأة ← المزامنة السحابية).", "Chats work through the cloud — link the system first (Company profile → Cloud sync).")); return; }
     if (waView.err === "no-table") { root.innerHTML = setupCard(DL("جداول المحادثات غير موجودة بعد في Supabase.", "The chat tables are not in Supabase yet.")); return; }
-    const list = waView.threads.filter((t) => waView.filter === "all" ? true : waView.filter === "staff" ? waNeedsStaff(t) : t.flag === waView.filter);
+    const list = waView.threads.filter((t) => waView.filter === "all" ? true : waView.filter === "staff" ? waNeedsStaff(t) : t.flag === waView.filter)
+      .sort((a, b) => (waNeedsStaff(b) ? 1 : 0) - (waNeedsStaff(a) ? 1 : 0) || (waNeedsStaff(a) ? String(a.last_at).localeCompare(String(b.last_at)) : String(b.last_at).localeCompare(String(a.last_at))));
     const counts = { staff: waView.threads.filter(waNeedsStaff).length, complaint: waView.threads.filter((t) => t.flag === "complaint").length, pickup: waView.threads.filter((t) => t.flag === "pickup").length };
     const cur = waView.threads.find((t) => t.phone === waView.phone) || null;
     const custOf = (t) => (t && t.customer_id ? customers.find((c) => c.id === t.customer_id) : null) || (t ? customers.find((c) => phoneMatches(c.phone, t.phone)) : null);
@@ -8572,26 +8618,33 @@
           <span>🙋 ${DL("الموظفون", "Staff")}: <b>${cfg.staffOn ? `${cfg.staffFrom}–${cfg.staffTo}` : DL("غير متاحين", "unavailable")}</b></span>
           ${waView.err && waView.err !== "cloud" ? `<span style="color:var(--danger)">⚠ ${esc(waView.err)}</span>` : ""}</div></div>
         <div class="row-actions">${adm ? `<button type="button" class="secondary-btn" id="waToggleBot">${cfg.enabled ? DL("⏸ إيقاف المساعد", "⏸ Turn assistant off") : DL("▶ تشغيل المساعد", "▶ Turn assistant on")}</button><button type="button" class="secondary-btn" id="waToggleStaff">${cfg.staffOn ? DL("🙅 الموظفون غير متاحين الآن", "🙅 Staff unavailable now") : DL("🙋 الموظفون متاحون", "🙋 Staff available")}</button>` : ""}<button type="button" class="ghost-btn" id="waPing">🔎 ${DL("فحص الربط", "Check connection")}</button></div>
+        <div class="wa-alert-set"><span>🔔 ${DL("تنبيهات هذا الجهاز", "Alerts on this device")}:</span>
+          <label class="check-line"><input type="checkbox" id="waSoundOn" ${waPref("sound", true) ? "checked" : ""}> 🔊 ${DL("صوت", "Sound")}</label>
+          <label class="check-line"><input type="checkbox" id="waNotifyOn" ${waPref("notify", true) ? "checked" : ""}> 📳 ${DL("إشعار", "Notification")}</label>
+          ${"Notification" in window && window.Notification.permission !== "granted" ? `<button type="button" class="mini-btn" id="waNotifyAsk">${DL("السماح بالإشعارات", "Allow notifications")}</button>` : ""}
+          <button type="button" class="mini-btn" id="waTestAlert">${DL("🔔 تجربة", "🔔 Test")}</button></div>
+        ${!cfg.staffOn ? `<div class="wa-warn">⚠ ${DL("الموظفون «غير متاحين»: إذا طلب العميل موظفاً يقول له المساعد إن ما في أحد الحين. اضغط «🙋 الموظفون متاحون» وقت الدوام.", "Staff are set “unavailable”: when a customer asks for a person, the assistant says nobody is available. Press “Staff available” during working hours.")}</div>` : ""}
         <p class="section-note wa-ping-out" id="waPingOut"></p>
       </div>
       <div class="wa-layout ${cur ? "has-chat" : ""}">
         <div class="panel wa-list">
           <div class="wa-filters">${[["all", DL("الكل", "All"), waView.threads.length], ["staff", DL("يحتاج موظف", "Needs a person"), counts.staff], ["complaint", DL("شكاوى", "Complaints"), counts.complaint], ["pickup", DL("حجوزات", "Pickups"), counts.pickup]].map(([k, l, nn]) => `<button type="button" class="mini-btn ${waView.filter === k ? "active" : ""}" data-wa-filter="${k}">${l}${nn ? ` <b>${nn}</b>` : ""}</button>`).join("")}</div>
           ${list.length ? list.map((t) => `<button type="button" class="wa-thread ${t.phone === waView.phone ? "on" : ""} ${waNeedsStaff(t) ? "need" : ""}" data-wa-open="${esc(t.phone)}">
-              <div class="wa-t-top"><b>${esc(nameOf(t))}</b><small>${esc(waTime(t.last_at))}</small></div>
+              <div class="wa-t-top"><b>${esc(nameOf(t))}</b><small>${waNeedsStaff(t) ? `<span class="wa-wait ${waWaitMin(t) >= 10 ? "late" : ""}">⏱ ${waWaitMin(t)} ${DL("د", "min")}</span>` : esc(waTime(t.last_at))}</small></div>
               <div class="wa-t-last">${t.mode === "human" ? "👤 " : "🤖 "}${esc(String(t.last_text || "").slice(0, 70))}</div>
               <div class="wa-t-badges">${t.flag && WA_FLAG[t.flag] ? `<span class="wa-flag f-${t.flag}">${WA_FLAG[t.flag][0]} ${lang === "ar" ? WA_FLAG[t.flag][1] : WA_FLAG[t.flag][2]}</span>` : ""}${t.unread ? `<span class="nav-count">${t.unread}</span>` : ""}</div></button>`).join("")
             : `<div class="empty-state compact">${waView.threads.length ? DL("لا توجد محادثات في هذا التصنيف", "No chats in this filter") : DL("لا توجد محادثات بعد — ستظهر هنا رسائل العملاء على رقم المحل", "No chats yet — customer messages to the shop number appear here")}</div>`}
         </div>
         <div class="panel wa-chat">${cur ? `
           <div class="wa-chat-head"><button type="button" class="ghost-btn wa-back" id="waBack">→ ${DL("المحادثات", "Chats")}</button>
-            <div><b>${esc(nameOf(cur))}</b> <small dir="ltr">${esc(fmtPhone(cur.phone))}</small> ${cur.mode === "human" ? `<span class="wa-flag f-human">👤 ${DL("موظف يتولى", "Staff handling")}</span>` : `<span class="wa-flag f-bot">🤖 ${DL("المساعد يرد", "Assistant replying")}</span>`}</div>
+            <div><b>${esc(nameOf(cur))}</b> <small dir="ltr">${esc(fmtPhone(cur.phone))}</small> ${cur.mode === "human" ? `<span class="wa-flag f-human" title="${DL("المساعد يرجع يرد بروحه بعد 30 دقيقة من آخر رسالة لك", "The assistant replies again 30 min after your last message")}">👤 ${DL("موظف يتولى — المساعد يرجع بعد 30 د", "Staff handling — assistant back after 30 min")}</span>` : `<span class="wa-flag f-bot">🤖 ${DL("المساعد يرد", "Assistant replying")}</span>`}</div>
             <div class="row-actions">${cur.mode === "human" ? `<button type="button" class="mini-btn" data-wa-mode="bot">🤖 ${DL("رجوع للمساعد", "Back to assistant")}</button>` : `<button type="button" class="mini-btn" data-wa-mode="human">✋ ${DL("أتولى المحادثة", "Take over")}</button>`}
             ${cur.waiting || cur.flag ? `<button type="button" class="mini-btn" data-wa-done="1">✓ ${DL("تمت المعالجة", "Done")}</button>` : ""}
             ${custOf(cur) ? `<button type="button" class="mini-btn" data-wa-cust="${esc(custOf(cur).id)}">📋 ${DL("ملف العميل", "Customer file")}</button>` : ""}
             ${dlvCfg().on ? `<button type="button" class="mini-btn" data-wa-pickup="1">🚚 ${DL("حجز استلام", "Book pickup")}</button>` : ""}</div></div>
+          ${waCtxHtml(custOf(cur), cur)}
           <div class="wa-msgs" id="waMsgs"></div>
-          <div class="wa-quick">${[DL("هلا والله 🌸 شلون أقدر أخدمك؟", "Hello! How can I help?"), DL("طلبك جاهز ✅ تقدر تستلمه أي وقت", "Your order is ready ✅"), DL("المندوب في الطريق لك 🛵", "Our driver is on the way 🛵"), DL("تم تأكيد موعد الاستلام ✅", "Your pickup is confirmed ✅")].map((q) => `<button type="button" class="mini-btn" data-wa-quick="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+          <div class="wa-quick">${waQuickReplies(custOf(cur)).map(([lbl, q]) => `<button type="button" class="mini-btn" data-wa-quick="${esc(q)}">${esc(lbl)}</button>`).join("")}</div>
           <div class="wa-compose"><textarea id="waText" rows="2" placeholder="${DL("اكتب ردك — يُرسل من رقم المحل (والمساعد يتوقف في هذه المحادثة)", "Type a reply — sent from the shop number (the assistant pauses in this chat)")}"></textarea><button type="button" class="primary-btn" id="waSend">${DL("إرسال", "Send")}</button></div>`
           : `<div class="empty-state">${DL("اختر محادثة من القائمة", "Pick a chat from the list")}</div>`}</div>
       </div>`;
@@ -8610,8 +8663,13 @@
     }));
     q("[data-wa-done]").forEach((b) => (b.onclick = async () => { const patch = { waiting: false, flag: null, unread: 0 }; const r = await CLOUD.waThreadPatch(cur.phone, patch); if (r.error) { toast("⚠ " + r.error); return; } Object.assign(cur, patch); renderWhatsAppPage(true); updateWaBadge(); }));
     q("[data-wa-cust]").forEach((b) => (b.onclick = () => window.openCustomerProfile997 && window.openCustomerProfile997(b.dataset.waCust)));
+    q("[data-wa-order]").forEach((b) => (b.onclick = () => openOrderDialog(b.dataset.waOrder)));
     q("[data-wa-pickup]").forEach((b) => (b.onclick = () => { const c = custOf(cur); openPickupForm(c ? c.id : null); }));
-    q("[data-wa-quick]").forEach((b) => (b.onclick = () => { const ta = document.getElementById("waText"); ta.value = b.dataset.waQuick; ta.focus(); }));
+    q("[data-wa-quick]").forEach((b) => (b.onclick = () => { const ta = document.getElementById("waText"); ta.value = b.dataset.waQuick; ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) { /* ignore */ } }));
+    const so = root.querySelector("#waSoundOn"); if (so) so.onchange = () => waSetPref("sound", so.checked);
+    const no = root.querySelector("#waNotifyOn"); if (no) no.onchange = () => waSetPref("notify", no.checked);
+    const na = root.querySelector("#waNotifyAsk"); if (na) na.onclick = async () => { try { await window.Notification.requestPermission(); } catch (e) { /* ignore */ } renderWhatsAppPage(true); };
+    const ta0 = root.querySelector("#waTestAlert"); if (ta0) ta0.onclick = () => { waView.lastRemind = 0; waAlert(DL("🔔 تجربة التنبيه", "🔔 Alert test"), DL("هكذا يصلك التنبيه لما عميل يحتاج موظف", "This is how you'll be alerted when a customer needs a person")); toast(DL("🔔 هذا صوت التنبيه", "🔔 This is the alert sound")); };
     const send = root.querySelector("#waSend");
     if (send) send.onclick = async () => {
       const ta = document.getElementById("waText"), txt = ta.value.trim(); if (!txt) return;
@@ -8633,6 +8691,34 @@
       out.textContent = [ok(r.whatsapp, "واتساب (WA_TOKEN / WA_PHONE_ID)", "WhatsApp (WA_TOKEN / WA_PHONE_ID)"), ok(r.signature, "توقيع Meta (WA_APP_SECRET)", "Meta signature (WA_APP_SECRET)"), ok(r.verify, "رمز التحقق (WA_VERIFY_TOKEN)", "Verify token (WA_VERIFY_TOKEN)"), ok(r.ai, `الذكاء الاصطناعي (ANTHROPIC_API_KEY) — ${r.model}`, `AI (ANTHROPIC_API_KEY) — ${r.model}`)].join(" · ") + (r.aiError ? `\n⚠️ ${DL("مفتاح Claude:", "Claude key:")} ${r.aiError}` : "");
     };
     if (!keepScroll) { const box = document.getElementById("waMsgs"); if (box) box.scrollTop = box.scrollHeight; }
+  }
+  // 📋 شريط معلومات العميل داخل المحادثة: طلباته المفتوحة والمبلغ المطلوب وباقته ونقاطه
+  function waCtxHtml(c, t) {
+    if (!c) return `<div class="wa-ctx"><span>👤 ${DL("رقم غير مسجّل في النظام", "Number not in the system")}</span>${t && t.name ? `<span>«${esc(t.name)}»</span>` : ""}</div>`;
+    const open = orders.filter((o) => o.customerId === c.id && !["delivered", "cancelled"].includes(o.status)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const owed = FIN.customerSummary(c, orders, ledger).totalOwed, pk = activePackagesForCustomer(c.id)[0], st = statsOf(c.id);
+    return `<div class="wa-ctx">
+      ${open.length ? open.slice(0, 3).map((o) => `<button type="button" class="wa-ctx-o" data-wa-order="${o.id}">🧾 #${esc(o.number)} · <b>${esc(statusLabel(o.status))}</b>${orderOwedNow(o) > 0 ? ` · ${money(orderOwedNow(o))}` : " · ✅"}</button>`).join("") : `<span>🧾 ${DL("لا طلبات مفتوحة", "No open orders")}</span>`}
+      ${owed > 0 ? `<span class="wa-ctx-due">💳 ${DL("المطلوب", "Due")}: <b>${money(owed)}</b></span>` : ""}
+      ${pk ? `<span>🎟 ${esc(pk.name)}: <b>${pk.remainingPieces}</b> ${DL("قطعة", "pcs")}</span>` : ""}
+      ${st ? `<span>${tierLabel(st)} · ⭐ ${fmtPts(st.points)}</span>` : ""}
+    </div>`;
+  }
+  // ⚡ ردود جاهزة بأرقام العميل نفسه — ضغطة تحطها في خانة الكتابة، تراجعها وترسل
+  function waQuickReplies(c) {
+    const out = [[DL("👋 ترحيب", "👋 Hello"), DL("هلا والله ومرحبا 🌸 معك موظف مغسلة 997، شلون أقدر أخدمك؟", "Hello and welcome 🌸 this is the 997 Laundry team — how can I help?")]];
+    out.push([DL("🏃 الموظف طالع لك", "🏃 Coming out"), DL("أبشر، الموظف طالع لك الحين بطلبك 🏃‍♂️", "On our way out to you with your order now 🏃‍♂️")]);
+    if (c) {
+      const open = orders.filter((o) => o.customerId === c.id && !["delivered", "cancelled"].includes(o.status));
+      const ready = open.filter((o) => o.status === "ready"), owed = FIN.customerSummary(c, orders, ledger).totalOwed;
+      if (open.length) out.push([DL("📦 حالة طلباته", "📦 Order status"), DL(`هلا ${c.name} 🌸 هذي حالة طلباتك:\n`, `Hi ${c.name} 🌸 here's your order status:\n`) + open.map((o) => `• #${o.number}: ${statusLabel(o.status)} — ${piecesOf(o)} ${DL("قطعة", "pcs")}${orderOwedNow(o) > 0 ? ` — ${DL("المطلوب", "due")} ${money(orderOwedNow(o))}` : ` — ✅ ${DL("مدفوع", "paid")}`}`).join("\n")]);
+      if (ready.length) out.push([DL("✅ جاهز للاستلام", "✅ Ready"), DL(`أبشر ${c.name}، طلبك ${ready.map((o) => "#" + o.number).join(" و ")} جاهز ✅ تقدر تستلمه أي وقت — مفتوحين 24 ساعة${owed > 0 ? `\n💳 المطلوب: ${money(owed)}` : ""}`, `Good news ${c.name}, your order ${ready.map((o) => "#" + o.number).join(" & ")} is ready ✅ collect it anytime — we're open 24h${owed > 0 ? `\n💳 Due: ${money(owed)}` : ""}`)]);
+      if (owed > 0) out.push([DL("💳 طريقة الدفع", "💳 How to pay"), DL(`المبلغ المطلوب: ${money(owed)}`, `Amount due: ${money(owed)}`) + (bpLine(lang === "en" ? "en" : "ar") ? "\n" + bpLine(lang === "en" ? "en" : "ar") : "") + DL("\nأو نقداً/بطاقة عند الاستلام 🙏", "\nor cash/card on pickup 🙏")]);
+    }
+    out.push([DL("🛵 المندوب بالطريق", "🛵 Driver on the way"), DL("المندوب في الطريق لك الحين 🛵 جهّز الملابس لو سمحت 🌷", "Our driver is on the way now 🛵 please have the clothes ready 🌷")]);
+    out.push([DL("⏳ دقايق ونرد", "⏳ One moment"), DL("وصلت رسالتك 🌷 عطنا دقايق ونرد عليك", "Got your message 🌷 give us a few minutes")]);
+    out.push([DL("🤖 المساعد يكمل", "🤖 Assistant continues"), DL("إذا تحتاج أي شي ثاني، المساعد الذكي موجود يخدمك على مدار الساعة 🤖💙", "For anything else, our assistant is here for you 24/7 🤖💙")]);
+    return out;
   }
   function renderWaMsgs() {
     const box = document.getElementById("waMsgs"); if (!box) return;

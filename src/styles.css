@@ -818,3 +818,15 @@ body.auth-locked .top-logout{display:none!important}
 @media (max-width:640px){.cq-row{grid-template-columns:1fr auto auto}.cq-row span[dir]{display:none}}
 .mreport table.mr-wide td{font-size:12px;padding:4px 6px}
 .mr-insights ul{margin:6px 0;padding-inline-start:18px;line-height:1.9}
+/* 💬 WhatsApp: alerts, wait timers, customer strip */
+.wa-staff-chip{position:fixed;bottom:18px;inset-inline-start:18px;z-index:61;border:0;border-radius:999px;padding:11px 18px;background:#c0392b;color:#fff;font:inherit;font-size:14px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;max-width:calc(100vw - 36px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:waPulse 2s infinite}
+.wa-staff-chip.late{animation:waPulse .9s infinite}
+@keyframes waPulse{0%,100%{box-shadow:0 6px 18px rgba(192,57,43,.35)}50%{box-shadow:0 0 0 8px rgba(192,57,43,.18)}}
+.wa-alert-set{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;margin-top:8px}.wa-alert-set .check-line{margin:0}
+.wa-warn{margin-top:8px;padding:8px 12px;border-radius:10px;background:#fff3e0;color:#8a4b00;font-weight:700;font-size:13px}
+.wa-wait{font-weight:800;color:var(--warning,#c77700)}.wa-wait.late{color:var(--danger)}
+.wa-ctx{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+.wa-ctx>span,.wa-ctx-o{background:var(--panel-soft);border:1px solid var(--border);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px}
+.wa-ctx-o{cursor:pointer}.wa-ctx-due{background:var(--danger-soft,#fdecea)!important;color:var(--danger)}
+@media (max-width:640px){.wa-staff-chip{bottom:80px;font-size:13px}}
+.wa-head.chat-open .wa-alert-set,.wa-head.chat-open .wa-warn{display:none}
