@@ -2865,7 +2865,6 @@
     beginSession(emp);
     delete emp._mfaPassed; delete emp._mfaTrusted;
     setTimeout(() => { try { monthReportNudge(); } catch (e) { /* ignore */ } }, 2500);
-    setTimeout(() => { try { reconcileTempPasswords(); } catch (e) { /* ignore */ } }, 4000);
   }
   function submitLogin() {
     if (cloudOn()) { submitLoginCloud(); return; }
