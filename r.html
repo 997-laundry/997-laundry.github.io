@@ -414,7 +414,7 @@
   // ما يمكن عرضه فوراً بدون إعادة تحميل الصفحة؛ غيرها (إعدادات، صلاحيات، موظفون…) يحتاج إعادة تهيئة كاملة
   const SOFT = new Set(["orders", "customers", "ledger", "customer_packages", "suspended_orders", "shifts", "attendance", "audit", "expenses", "sessions"]);
   // تغيير لا يؤثر على عمل الشاشة (مثل «آخر دخول» لموظف سجّل دخوله على جهاز آخر) — يُطبَّق بهدوء بدون إعادة تحميل الصفحة
-  const VOLATILE = { employees: ["lastLogin"] };
+  const VOLATILE = { employees: ["lastLogin", "mustChange", "passChangedAt"] };
   function harmless(row) {
     const c = byName[row.collection], skip = VOLATILE[row.collection];
     if (!c || !skip || row.deleted || c.type !== "list") return false;
