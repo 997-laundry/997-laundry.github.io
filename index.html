@@ -5647,6 +5647,7 @@ body.auth-locked .top-logout{display:none!important}
   function renderAccessPage() {
     const body = document.getElementById("accessUsersBody");
     if (!window.L997Enterprise) { body.innerHTML = `<tr><td colspan="8" class="empty-state compact">وحدة الموظفين غير متوفرة</td></tr>`; return; }
+    try { reconcileTempPasswords(); } catch (e) { /* ignore */ }
     document.getElementById("accessAddUserBtn").style.display = can("manage_users") ? "" : "none";
     const list = window.L997Enterprise.data.employees;
     body.innerHTML = list.length === 0
@@ -6831,6 +6832,7 @@ body.auth-locked .top-logout{display:none!important}
     beginSession(emp);
     delete emp._mfaPassed; delete emp._mfaTrusted;
     setTimeout(() => { try { monthReportNudge(); } catch (e) { /* ignore */ } }, 2500);
+    setTimeout(() => { try { reconcileTempPasswords(); } catch (e) { /* ignore */ } }, 4000);
   }
   function submitLogin() {
     if (cloudOn()) { submitLoginCloud(); return; }
@@ -6926,7 +6928,26 @@ body.auth-locked .top-logout{display:none!important}
     secLog("mfa_trust", `إلغاء الأجهزة الموثوقة (${n}) — ${emp.name}${why ? " — " + why : ""}`, { u: emp.username, sev: "warn" });
     return n;
   }
+  // غيّر الموظف كلمته المؤقتة (من أي جهاز)؟ الموظف العادي لا يقدر يعدّل سجل الموظفين في السحابة، فالتغيير يُسجَّل في سجل
+  // التدقيق (يتزامن للكل) — ومنه نعرف إن الكلمة لم تعد مؤقتة، على أجهزة الإدارة وعلى أي جهاز يدخل منه لاحقاً
+  const PW_CHANGED_TXT = (e) => `تغيير كلمة المرور (إلزامي بعد كلمة مؤقتة) — ${e.name}`;
+  function pwChangedAfterTemp(e) {
+    if (!e || !e.mustChange) return null;
+    const since = String(e.passChangedAt || "");
+    const hit = auditList().filter((a) => a && String(a.at || "") > since && ((a.meta && a.meta.sec === "pw_changed" && a.meta.target === e.id) || a.action === PW_CHANGED_TXT(e)))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+    return hit ? hit.at : null;
+  }
+  // أجهزة الإدارة: تصحّح علامة «كلمة مؤقتة» في السحابة لكل موظف غيّرها بنفسه
+  function reconcileTempPasswords() {
+    if (!me || !["owner", "manager", "accountant"].includes(validRole(me.role))) return 0;
+    let n = 0;
+    emps().forEach((e) => { const at = pwChangedAfterTemp(e); if (at) { e.mustChange = false; e.passChangedAt = at; n++; } });
+    if (n) { persistEmps(); logActivity(`تحديث حالة كلمة المرور: ${n} موظف غيّر كلمته المؤقتة`); }
+    return n;
+  }
   function afterPasswordOk(emp) {
+    if (emp.mustChange && pwChangedAfterTemp(emp)) { emp.mustChange = false; emp.passChangedAt = pwChangedAfterTemp(emp) || emp.passChangedAt; persistEmps(); }
     if (emp.mustChange) { pendingUser = emp; showAuth("mustChange"); return; }
     finishLogin(emp);
   }
@@ -6991,7 +7012,7 @@ body.auth-locked .top-logout{display:none!important}
     }
     setPassword(e, p1, false);
     save("l997_user", e.name);
-    logActivity(`تغيير كلمة المرور (إلزامي بعد كلمة مؤقتة) — ${e.name}`);
+    secLog("pw_changed", PW_CHANGED_TXT(e), { u: e.username, target: e.id });
     finishLogin(e);
   }
   function submitSetup() {
