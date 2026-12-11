@@ -830,3 +830,15 @@ body.auth-locked .top-logout{display:none!important}
 .wa-ctx-o{cursor:pointer}.wa-ctx-due{background:var(--danger-soft,#fdecea)!important;color:var(--danger)}
 @media (max-width:640px){.wa-staff-chip{bottom:80px;font-size:13px}}
 .wa-head.chat-open .wa-alert-set,.wa-head.chat-open .wa-warn{display:none}
+
+/* 🎟 / 💵 package vs paid mode in the cart */
+.pkg-mode{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;margin:0 0 8px;border:1px solid var(--border);border-radius:12px;background:var(--panel-soft)}
+.pkg-mode-lbl{font-weight:800;font-size:13px}.pkg-mode-lbl small{font-weight:600;color:var(--muted)}
+.pkg-mode-seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;margin-inline-start:auto}
+.pkg-mode-seg button{border:0;background:transparent;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:var(--text)}
+.pkg-mode-seg button.on{background:var(--primary);color:#fff}
+.pkg-mode-hint{flex-basis:100%;color:#8a4b00;font-weight:600}
+.pkg-line-btn{padding:2px 8px;font-size:11.5px;margin-inline-start:4px}
+.pkg-split{display:flex;gap:8px;align-items:flex-start;margin:8px 0;padding:8px 10px;border:1px dashed var(--border);border-radius:12px;cursor:pointer;font-size:13px}
+.pkg-split.on{border-style:solid;border-color:var(--primary);background:var(--panel-soft)}
+.pkg-split small{display:block;color:var(--muted);font-weight:600;margin-top:2px}

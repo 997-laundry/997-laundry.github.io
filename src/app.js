@@ -3792,7 +3792,10 @@
   let quickQty = 1;
   let suspendedOrders = load("l997_suspended_orders", []);
 
+  // 💵 طلب خارج الباقة: لعميل عنده باقة (مثلاً باقة كوي) ويبي غسيل وكوي، أو ملابس مستعجلة يدفعها — القطع الجديدة بالسعر العادي
+  let draftNoPkg = false, draftSplit = null; // draftSplit: null = تلقائي، true/false = اختيار الموظف
   function resetDraft() {
+    draftNoPkg = false; draftSplit = null;
     draftItems = []; draftExtras = new Set(); draftCustomerId = null; currentQty = 1; draftDelivery = blankDelivery();
     document.getElementById("orderCustomerPhone").value = "";
     const card = document.getElementById("selectedCustomerCard");
@@ -3939,8 +3942,8 @@
     if (!draftCustomerId || !quickAddServiceId) { notice.innerHTML = ""; quickAddUsePackage = false; return; }
     const match = activePackagesForCustomer(draftCustomerId).find((cp) => pkgFits(cp, quickAddClothingId, quickAddServiceId));
     if (!match) { notice.innerHTML = ""; quickAddUsePackage = false; return; }
-    quickAddUsePackage = true;
-    notice.innerHTML = `<label class="package-notice"><input type="checkbox" id="quickAddPackageCheckbox" checked />
+    quickAddUsePackage = !draftNoPkg;
+    notice.innerHTML = `<label class="package-notice"><input type="checkbox" id="quickAddPackageCheckbox" ${draftNoPkg ? "" : "checked"} />
       خصم من باقة «${esc(match.name)}»${pkgWLabel(pkgWeightFor(match, quickAddClothingId, quickAddServiceId))} — متبقي ${Math.max(0, pkgLeftInDraft(match))} من ${match.totalPieces} قطعة</label>`;
     document.getElementById("quickAddPackageCheckbox").addEventListener("change", (e) => { quickAddUsePackage = e.target.checked; });
   }
@@ -4008,11 +4011,11 @@
   }
   function quickTapAdd(clothingId) {
     // إن كان للعميل باقة تغطي هذا الصنف تُستخدم خدمة الباقة تلقائياً (مثلاً باقة كوي)
-    const pkgFirst = packageForGarment(clothingId);
+    const pkgFirst = draftNoPkg ? null : packageForGarment(clothingId);
     const svc = pkgFirst ? pkgFirst.serviceType : defaultServiceFor(clothingId);
     if (!svc) { toast("لا توجد خدمة متاحة لهذا الصنف"); return; }
     // تحقق أولاً من وجود باقة نشطة للعميل تغطي هذه الخدمة تحديداً — قبل تحصيل السعر الكامل
-    const activePkg = draftCustomerId ? activePackagesForCustomer(draftCustomerId).find((cp) => pkgFits(cp, clothingId, svc)) : null;
+    const activePkg = draftCustomerId && !draftNoPkg ? activePackagesForCustomer(draftCustomerId).find((cp) => pkgFits(cp, clothingId, svc)) : null;
     if (activePkg) {
       const w = pkgWeightFor(activePkg, clothingId, svc);
       const existingPkgItem = draftItems.find((it) => it.clothingId === clothingId && it.serviceId === svc && it.fromPackageId === activePkg.id && (it.pkgW || 1) === w);
@@ -4025,7 +4028,7 @@
       renderProductGrid();
       return;
     }
-    if (draftCustomerId) {
+    if (draftCustomerId && !draftNoPkg) {
       const cov = activePackagesForCustomer(draftCustomerId).find((cp) => pkgCovers(cp, clothingId, svc)), w0 = cov ? pkgWeightFor(cov, clothingId, svc) : pkgWeight(clothingId, svc);
       if (cov && w0 === 0) toast(`«${clothingName(clothingId)}» خارج نظام الباقات — يُحسب بالسعر العادي`);
       else if (cov && pkgLeftInDraft(cov) < w0) toast(`رصيد باقة «${cov.name}» (${Math.max(0, pkgLeftInDraft(cov))}) لا يكفي لـ«${clothingName(clothingId)}» (= ${w0} قطع) — بالسعر العادي`);
@@ -4130,10 +4133,10 @@
           <div class="pos-cart-row-title">${clothingName(it.clothingId)}</div>
           <div class="pos-cart-row-sub">
             ${it.fromPackageId
-              ? `<span style="color:var(--success);font-weight:800">🎟 من الباقة (${esc(it.packageName)})${pkgWLabel(it.pkgW || 1)}${(() => { const cp = customerPackages.find((p) => p.id === it.fromPackageId); return cp ? ` — متبقي ${Math.max(0, pkgLeftInDraft(cp))}` : ""; })()}</span> · <span class="inv-muted">${lang === "en" ? "value" : "قيمتها"} ${money(pkgLineValue(it))}</span>`
+              ? `<span style="color:var(--success);font-weight:800">🎟 من الباقة (${esc(it.packageName)})${pkgWLabel(it.pkgW || 1)}${(() => { const cp = customerPackages.find((p) => p.id === it.fromPackageId); return cp ? ` — متبقي ${Math.max(0, pkgLeftInDraft(cp))}` : ""; })()}</span> · <span class="inv-muted">${lang === "en" ? "value" : "قيمتها"} ${money(pkgLineValue(it))}</span> <button type="button" class="mini-btn pkg-line-btn" data-line-paid="${it.id}" title="${lang === "en" ? "Charge this item normally (outside the package)" : "احسب هذه القطع بالسعر العادي (خارج الباقة)"}">💵 ${lang === "en" ? "Pay instead" : "خارج الباقة"}</button>`
               : `<select class="pos-cart-row-service-select" data-service-change="${it.id}">
                   ${SERVICES_DEFAULT.filter((s) => offerPrice(it.clothingId, s.id) > 0 || s.id === it.serviceId).map((s) => `<option value="${s.id}" ${s.id === it.serviceId ? "selected" : ""}>${t(s.key)}</option>`).join("")}
-                </select> · ${money(it.unit)} × ${it.qty}`}
+                </select> · ${money(it.unit)} × ${it.qty}${lineCanUsePkg(it) ? ` <button type="button" class="mini-btn pkg-line-btn" data-line-pkg="${it.id}">🎟 ${lang === "en" ? "From package" : "من الباقة"}</button>` : ""}`}
             ${it.note ? " · " + esc(it.note) : ""}
           </div>
         </div>
@@ -4146,6 +4149,23 @@
         <button type="button" class="pos-urgent-chip ${it.urgent ? "on" : ""}" data-urgent-line="${it.id}" ${urgentBlocked(it) ? `disabled title="${lang === "en" ? "No urgent service for this item" : "لا توجد خدمة مستعجلة لهذا الصنف"}"` : `title="${lang === "en" ? "Urgent" : "مستعجل"}"`}>⚡</button>
         <button type="button" class="pos-cart-remove" data-remove="${it.id}">✕</button>
       </div>`).join("");
+    body.querySelectorAll("[data-line-paid]").forEach((b) => (b.onclick = () => {
+      const it = draftItems.find((x) => x.id === b.dataset.linePaid); if (!it) return;
+      delete it.fromPackageId; delete it.packageName; delete it.pkgW;
+      it.unit = priceFor(it.clothingId, it.serviceId); it.total = round3(it.unit * it.qty);
+      toast(lang === "en" ? "Charged normally — outside the package" : `«${clothingName(it.clothingId)}» صارت بالسعر العادي (خارج الباقة)`);
+      renderOrderItemsTable(); updateSummary(); renderProductGrid();
+    }));
+    body.querySelectorAll("[data-line-pkg]").forEach((b) => (b.onclick = () => {
+      const it = draftItems.find((x) => x.id === b.dataset.linePkg); if (!it) return;
+      const cp = lineCanUsePkg(it); if (!cp) return;
+      const w = pkgWeightFor(cp, it.clothingId, it.serviceId), fit = Math.min(it.qty, Math.floor(Math.max(0, pkgLeftInDraft(cp)) / w));
+      if (fit <= 0) return;
+      const rest = it.qty - fit;
+      Object.assign(it, { qty: fit, unit: 0, total: 0, listUnit: priceFor(it.clothingId, it.serviceId), fromPackageId: cp.id, packageName: cp.name, pkgW: w, urgent: false });
+      if (rest > 0) { const u = priceFor(it.clothingId, it.serviceId); draftItems.push({ id: uid(), clothingId: it.clothingId, serviceId: it.serviceId, qty: rest, unit: u, total: round3(u * rest), note: it.note || "" }); toast(`الباقة غطّت ${fit} فقط — ${rest} بالسعر العادي`); }
+      renderOrderItemsTable(); updateSummary(); renderProductGrid();
+    }));
     body.querySelectorAll("[data-urgent-line]").forEach((b) => (b.onclick = () => {
       const it = draftItems.find((x) => x.id === b.dataset.urgentLine); if (!it || urgentBlocked(it)) return;
       it.urgent = !it.urgent; draftUrgentAll = false;
@@ -4239,6 +4259,32 @@
     return round3((codeBase * (Number(c.percent) || 0)) / 100);
   }
   function discountCapAmount(base) { return role === "owner" ? base : round3((base * sec.maxDiscountPct) / 100); }
+  // سطر مدفوع تقدر تغطيه باقة العميل؟ (نفس الخدمة والصنف ورصيد كافٍ)
+  function lineCanUsePkg(it) {
+    if (!draftCustomerId || it.fromPackageId) return null;
+    return activePackagesForCustomer(draftCustomerId).find((cp) => pkgFits(cp, it.clothingId, it.serviceId)) || null;
+  }
+  const draftMixed = () => draftItems.some((it) => it.fromPackageId) && draftItems.some((it) => !it.fromPackageId);
+  const splitOn = () => draftMixed() && (draftSplit === null ? draftNoPkg : draftSplit);
+  // شريط «من الباقة / خارج الباقة» لعميل عنده باقة فعّالة + خيار فصل الطلب في طلبين
+  function renderPkgMode() {
+    const box = document.getElementById("posPkgMode"), sb = document.getElementById("posSplitBox");
+    if (!box || !sb) return;
+    const pk = draftCustomerId ? activePackagesForCustomer(draftCustomerId) : [], en = lang === "en";
+    if (!pk.length) { box.innerHTML = ""; sb.innerHTML = ""; return; }
+    const svcN = [...new Set(pk.map((cp) => serviceName(cp.serviceType)))].join(" / ");
+    box.innerHTML = `<div class="pkg-mode">
+      <span class="pkg-mode-lbl">🎟 ${esc(pk[0].name)} <small>(${svcN} · ${en ? "left" : "متبقي"} ${Math.max(0, pkgLeftInDraft(pk[0]))})</small></span>
+      <div class="pkg-mode-seg"><button type="button" class="${draftNoPkg ? "" : "on"}" data-pkg-mode="pkg">🎟 ${en ? "From package" : "من الباقة"}</button><button type="button" class="${draftNoPkg ? "on" : ""}" data-pkg-mode="paid">💵 ${en ? "Paid / outside package" : "مدفوع — خارج الباقة"}</button></div>
+      ${draftNoPkg ? `<small class="pkg-mode-hint">${en ? "New items are charged at normal prices (e.g. wash & iron for an iron-only package, or urgent clothes)." : "القطع اللي تضيفها الحين بالسعر العادي — مثل غسيل وكوي لعميل باقته كوي فقط، أو ملابس مستعجلة."}</small>` : ""}
+    </div>`;
+    box.querySelectorAll("[data-pkg-mode]").forEach((b) => (b.onclick = () => { draftNoPkg = b.dataset.pkgMode === "paid"; renderPkgMode(); renderProductGrid(); }));
+    if (!draftMixed()) { sb.innerHTML = ""; return; }
+    const pkgPcs = draftItems.filter((it) => it.fromPackageId).reduce((a, it) => a + it.qty, 0), paidPcs = draftItems.filter((it) => !it.fromPackageId).reduce((a, it) => a + it.qty, 0);
+    sb.innerHTML = `<label class="pkg-split ${splitOn() ? "on" : ""}"><input type="checkbox" id="posSplitPkg" ${splitOn() ? "checked" : ""}>
+      <span>✂ <b>${en ? "Save as 2 separate orders" : "احفظها طلبين منفصلين"}</b><small>🎟 ${en ? "Package order" : "طلب الباقة"}: ${pkgPcs} ${en ? "pcs" : "قطعة"} · 💵 ${en ? "Paid order" : "طلب مدفوع"}: ${paidPcs} ${en ? "pcs" : "قطعة"} — ${en ? "each with its own number, receipt and ready time" : "كل واحد برقمه وإيصاله وموعد جاهزيته"}</small></span></label>`;
+    sb.querySelector("#posSplitPkg").onchange = (e) => { draftSplit = e.target.checked; renderPkgMode(); };
+  }
   // المجموع الأساسي = القطع + الإضافات؛ رسوم الاستعجال تُحسب على القطع فقط
   function draftBase() {
     const itemsTotal = round3(draftItems.reduce((s, it) => s + it.total, 0));
@@ -4298,6 +4344,7 @@
     try { updatePosBar(t2); } catch (e) { /* ignore */ }
     try { updateDeliveryQuote(); } catch (e) { /* ignore */ }
     document.getElementById("summaryPieces").textContent = draftItems.reduce((s, it) => s + it.qty, 0);
+    try { renderPkgMode(); } catch (e) { /* ignore */ }
     document.getElementById("summarySubtotal").textContent = money(t2.subtotal);
     document.getElementById("summaryUrgent").textContent = money(t2.urgentFee);
     const vatRow = document.getElementById("summaryVatRow");
@@ -4390,6 +4437,7 @@
       it.unit = priceFor(it.clothingId, it.serviceId); it.total = round3(it.unit * it.qty); converted += it.qty;
     });
     if (converted) { toast(`تم تغيير العميل — ${converted} قطعة كانت من باقة العميل السابق أصبحت بالسعر العادي`); renderOrderItemsTable(); }
+    if (draftCustomerId !== cust.id) { draftNoPkg = false; draftSplit = null; }
     draftCustomerId = cust.id;
     if (draftCode && !codeAllowed(findCode(draftCode.code), cust.id)) { toast(`أُزيل الكود «${draftCode.code}» — خاص بعملاء آخرين`); clearDraftCode(false); }
     const expiredPk = customerPackages.filter((cp) => cp.customerId === cust.id && cp.remainingPieces > 0 && pkgExpired(cp));
@@ -4557,6 +4605,36 @@
     return order;
   }
 
+  // ✂ طلبين منفصلين لنفس العميل: طلب الباقة (قطع الباقة + التوصيل) وطلب مدفوع (القطع العادية/المستعجلة + الخصم والإضافات)
+  async function saveSplitOrders(reason, approver, number1, andPrint) {
+    const all = draftItems.map((it) => ({ ...it })), pkgL = all.filter((it) => it.fromPackageId), paidL = all.filter((it) => !it.fromPackageId);
+    const keep = { del: draftDelivery, extras: draftExtras, code: draftCode, disc: document.getElementById("discountAmount").value, prio: document.getElementById("orderPriority").value, notes: document.getElementById("orderNotes").value };
+    let number2 = null;
+    if (cloudOn() && number1) number2 = await CLOUD.reserveNumber(Number(number1) + 1);
+    // 1) طلب الباقة: بدون خصم ولا إضافات مدفوعة، ويحمل الاستلام/التوصيل
+    draftItems = pkgL; draftExtras = new Set(); draftCode = null; document.getElementById("discountAmount").value = 0;
+    document.getElementById("orderPriority").value = pkgL.some((it) => it.urgent) ? "urgent" : "normal";
+    const o1 = buildOrder({ number: number1 });
+    if (!o1) { draftItems = all; draftExtras = keep.extras; draftCode = keep.code; document.getElementById("discountAmount").value = keep.disc; document.getElementById("orderPriority").value = keep.prio; renderOrderItemsTable(); updateSummary(); return; }
+    // 2) الطلب المدفوع: القطع العادية + الخصم والإضافات، بدون توصيل (يتبع طلب الباقة)
+    draftItems = paidL; draftDelivery = blankDelivery(); draftExtras = keep.extras; draftCode = keep.code; document.getElementById("discountAmount").value = keep.disc;
+    document.getElementById("orderPriority").value = paidL.some((it) => it.urgent) ? "urgent" : "normal";
+    document.getElementById("orderNotes").value = [keep.notes, `${lang === "en" ? "Paid part of package order" : "الجزء المدفوع من طلب الباقة"} #${o1.number}`].filter(Boolean).join(" — ");
+    const o2 = buildOrder({ discountReason: reason, approver, number: number2 });
+    if (o2) {
+      o1.linkedOrderId = o2.id; o2.linkedOrderId = o1.id;
+      logActivity(`✂ طلب منفصل للعميل: #${o1.number} من الباقة (${pkgL.reduce((a, it) => a + it.qty, 0)} قطعة) + #${o2.number} مدفوع (${paidL.reduce((a, it) => a + it.qty, 0)} قطعة — ${money(o2.payment.total)})`);
+      persistAll();
+    }
+    draftDelivery = keep.del;
+    const cust = customers.find((c) => c.id === o1.customerId);
+    resetDraft();
+    if (andPrint) { printOrder(o1.id); if (o2) setTimeout(() => printOrder(o2.id), 800); }
+    goOrders();
+    toast(o2 ? (lang === "en" ? `Saved 2 orders: #${o1.number} (package) + #${o2.number} (paid)` : `✅ انحفظ طلبين: #${o1.number} من الباقة + #${o2.number} مدفوع`) : `#${o1.number}`);
+    showOrderSavedPrompt(o2 || o1, cust);
+  }
+
   let savingOrder = false;
   function saveCurrentOrder(andPrint) {
     if (!draftCustomerId) { toast(t("toast_pick_customer")); openPosCustomerPicker(); return; }
@@ -4576,6 +4654,7 @@
           if (!number) toast(lang === "en" ? "No internet: local order number used — check for duplicates later" : "بدون إنترنت: رقم الطلب محلي — قد يتكرر مع جهاز آخر، راجعه لاحقاً");
         }
       } finally { savingOrder = false; }
+      if (splitOn()) { await saveSplitOrders(reason, overridden ? approver : null, number, andPrint); return; }
       const order = buildOrder({ discountReason: reason, approver: overridden ? approver : null, number });
       if (!order) return;
       const cust = customers.find((c) => c.id === order.customerId);
