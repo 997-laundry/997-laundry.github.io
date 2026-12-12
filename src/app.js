@@ -936,8 +936,8 @@
       el.style.cssText = "background:#b42318;color:#fff;padding:10px 16px;text-align:center;font-weight:700;font-size:13px";
       getBannerStack().appendChild(el);
     }
-    const mins = Math.abs(off), dir = off > 0 ? (lang === "en" ? "ahead" : "متقدمة") : (lang === "en" ? "behind" : "متأخرة");
-    el.textContent = lang === "en"
+    const mins = Math.abs(off), dir = off > 0 ? (lang !== "ar" ? "ahead" : "متقدمة") : (lang !== "ar" ? "behind" : "متأخرة");
+    el.textContent = lang !== "ar"
       ? `⚠ This device's clock is ${mins} min ${dir}. Orders and payments will be recorded at the wrong time — set the date & time to automatic (Bahrain).`
       : `⚠ ساعة هذا الجهاز ${dir} ${mins} دقيقة. ستُسجَّل الطلبات والدفعات بوقت خاطئ — اضبط التاريخ والوقت على «تلقائي» (توقيت البحرين).`;
   }
@@ -1208,10 +1208,10 @@
     if (n.cc) return `+${n.cc} ${d.slice(n.cc.length)}`;
     return "+" + d;
   }
-  const PHONE_HINT = () => (lang === "en" ? "Enter an 8-digit Bahrain number, or an international number starting with + and the country code (e.g. +966 5XXXXXXXX)" : "اكتب رقماً بحرينياً من 8 أرقام، أو رقماً دولياً يبدأ بـ + ورمز الدولة (مثال: ‎+966 5XXXXXXXX)");
+  const PHONE_HINT = () => (lang !== "ar" ? "Enter an 8-digit Bahrain number, or an international number starting with + and the country code (e.g. +966 5XXXXXXXX)" : "اكتب رقماً بحرينياً من 8 أرقام، أو رقماً دولياً يبدأ بـ + ورمز الدولة (مثال: ‎+966 5XXXXXXXX)");
   window.normPhone997 = normPhone; window.fmtPhone997 = fmtPhone;
   function openWhatsApp(phone, text) {
-    if (!validPhone(phone)) { toast(lang === "en" ? "This customer has no valid phone number — add it in the customer file first" : "لا يوجد رقم هاتف صحيح لهذا العميل — أضفه في ملف العميل أولاً"); return; }
+    if (!validPhone(phone)) { toast(lang !== "ar" ? "This customer has no valid phone number — add it in the customer file first" : "لا يوجد رقم هاتف صحيح لهذا العميل — أضفه في ملف العميل أولاً"); return; }
     // api.whatsapp.com/send (وليس wa.me): رابط wa.me يحوّل الرموز التعبيرية إلى «�» على بعض أجهزة أندرويد
     const url = `https://api.whatsapp.com/send?phone=${cleanPhone(phone)}&text=${encodeURIComponent(text)}`;
     let newWin = null;
@@ -1783,7 +1783,7 @@
         if (!isEdit && !wantsLogin) { v.username = ""; v.password = ""; }
         if (wantsLogin && !v.username) { toast("أدخل اسم الدخول، أو اختر «موظف بدون دخول»"); return false; }
         if (v.salary < 0 || v.commission < 0) { toast("الراتب والعمولة لا يمكن أن يكونا سالبين"); return false; }
-        if (String(v.phone || "").trim() && !validPhone(v.phone)) { toast(lang === "en" ? "Phone number is not valid — Bahraini 8 digits (e.g. 39100555) or international starting with +" : "رقم الهاتف غير صحيح — بحريني 8 أرقام (مثل 39100555) أو دولي يبدأ بـ +"); return false; }
+        if (String(v.phone || "").trim() && !validPhone(v.phone)) { toast(lang !== "ar" ? "Phone number is not valid — Bahraini 8 digits (e.g. 39100555) or international starting with +" : "رقم الهاتف غير صحيح — بحريني 8 أرقام (مثل 39100555) أو دولي يبدأ بـ +"); return false; }
         if (v.email && !EMAIL_RE.test(v.email)) { toast(AX("e_email_fmt")); return false; }
         const selfId = existing && existing.id;
         if ((v.username && identTaken(v.username, selfId)) || (v.email && identTaken(v.email, selfId))) { toast(AX("e_user_taken")); return false; }
@@ -2651,8 +2651,8 @@
         <form id="au_form" novalidate>${txtField("au_user", AX("f_user"), "username")}${pwField("au_pass", AX("f_pass"), "current-password")}
         <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full" id="au_go">${esc(AX("btn_login"))}</button></form>
         <div class="auth-links"><button type="button" class="link-btn" id="au_forgot">${esc(AX("forgot"))}</button></div>
-        ${CLOUD && !cloudOn() ? `<div class="auth-links"><button type="button" class="link-btn" id="au_cloud_join_replace">☁ ${lang === "en" ? "This device is not linked to the cloud — download the shop's data" : "هذا الجهاز غير مربوط بالسحابة — تنزيل بيانات المحل من السحابة"}</button></div>` : ""}
-        ${cloudOn() ? `<p class="auth-hint" style="text-align:center;margin-top:8px">☁ ${lang === "en" ? "This device is linked to the cloud" : "هذا الجهاز مربوط بالسحابة"}</p>` : ""}`;
+        ${CLOUD && !cloudOn() ? `<div class="auth-links"><button type="button" class="link-btn" id="au_cloud_join_replace">☁ ${lang !== "ar" ? "This device is not linked to the cloud — download the shop's data" : "هذا الجهاز غير مربوط بالسحابة — تنزيل بيانات المحل من السحابة"}</button></div>` : ""}
+        ${cloudOn() ? `<p class="auth-hint" style="text-align:center;margin-top:8px">☁ ${lang !== "ar" ? "This device is linked to the cloud" : "هذا الجهاز مربوط بالسحابة"}</p>` : ""}`;
     } else if (authView === "setup") {
       html += `<h2>${esc(AX("setup_title"))}</h2><p class="auth-sub">${esc(AX("setup_sub"))}</p>
         <form id="au_form" novalidate>${txtField("au_name", AX("f_name"), "name").replace('dir="ltr"', "")}${txtField("au_user", AX("f_username"), "username")}${txtField("au_email", AX("f_email"), "email")}
@@ -2660,13 +2660,13 @@
         <div class="auth-hint" style="margin:-6px 0 8px">${esc(AX("pw_rules", sec.minLen))}</div>
         <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${esc(AX("btn_setup"))}</button></form>
         <div class="auth-links"><button type="button" class="link-btn" id="au_restore">${esc(AX("restore_link"))}</button><input type="file" id="au_restore_file" accept=".json" style="display:none"></div>
-        ${CLOUD ? `<div class="auth-links"><button type="button" class="link-btn" id="au_cloud_join">☁ ${lang === "en" ? "I have an account in the cloud — download the shop's data to this device" : "لدي حساب في السحابة — تنزيل بيانات المحل لهذا الجهاز"}</button></div>` : ""}`;
+        ${CLOUD ? `<div class="auth-links"><button type="button" class="link-btn" id="au_cloud_join">☁ ${lang !== "ar" ? "I have an account in the cloud — download the shop's data to this device" : "لدي حساب في السحابة — تنزيل بيانات المحل لهذا الجهاز"}</button></div>` : ""}`;
     } else if (authView === "cloudJoin") {
-      html += `<h2>☁ ${lang === "en" ? "Sign in from the cloud" : "الدخول من السحابة"}</h2><p class="auth-sub">${lang === "en" ? "Your shop's data will be downloaded to this device. Use the username and password you use in the system." : "ستُنزَّل بيانات المحل كاملة لهذا الجهاز. استخدم اسم الدخول وكلمة المرور التي تستخدمها في النظام."}</p>
-        ${authCtx.replace ? `<div class="cloud-warn">⚠ ${lang === "en" ? "This replaces the data currently on this device with the shop's cloud data. A backup file of this device is downloaded first." : "سيتم استبدال البيانات الموجودة على هذا الجهاز ببيانات المحل من السحابة. يُنزَّل أولاً ملف نسخة احتياطية من بيانات هذا الجهاز."}</div>` : ""}
-        <form id="au_form" novalidate>${txtField("au_user", lang === "en" ? "Username (not the employee number)" : "اسم الدخول (وليس الرقم الوظيفي)", "username", 'autocorrect="off"')}${pwField("au_pass", AX("f_pass"), "current-password")}
-        <div class="auth-hint" style="margin:-6px 0 8px">${lang === "en" ? "On a new device use the username the owner gave you (e.g. Yassen997). The employee number works only on devices that already have the shop's data." : "على جهاز جديد اكتب اسم الدخول الذي أعطاك إياه المالك (مثل Yassen997). الرقم الوظيفي يعمل فقط على الأجهزة التي فيها بيانات المحل."}</div>
-        <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">☁ ${lang === "en" ? "Sign in and download" : "دخول وتنزيل البيانات"}</button></form>
+      html += `<h2>☁ ${lang !== "ar" ? "Sign in from the cloud" : "الدخول من السحابة"}</h2><p class="auth-sub">${lang !== "ar" ? "Your shop's data will be downloaded to this device. Use the username and password you use in the system." : "ستُنزَّل بيانات المحل كاملة لهذا الجهاز. استخدم اسم الدخول وكلمة المرور التي تستخدمها في النظام."}</p>
+        ${authCtx.replace ? `<div class="cloud-warn">⚠ ${lang !== "ar" ? "This replaces the data currently on this device with the shop's cloud data. A backup file of this device is downloaded first." : "سيتم استبدال البيانات الموجودة على هذا الجهاز ببيانات المحل من السحابة. يُنزَّل أولاً ملف نسخة احتياطية من بيانات هذا الجهاز."}</div>` : ""}
+        <form id="au_form" novalidate>${txtField("au_user", lang !== "ar" ? "Username (not the employee number)" : "اسم الدخول (وليس الرقم الوظيفي)", "username", 'autocorrect="off"')}${pwField("au_pass", AX("f_pass"), "current-password")}
+        <div class="auth-hint" style="margin:-6px 0 8px">${lang !== "ar" ? "On a new device use the username the owner gave you (e.g. Yassen997). The employee number works only on devices that already have the shop's data." : "على جهاز جديد اكتب اسم الدخول الذي أعطاك إياه المالك (مثل Yassen997). الرقم الوظيفي يعمل فقط على الأجهزة التي فيها بيانات المحل."}</div>
+        <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">☁ ${lang !== "ar" ? "Sign in and download" : "دخول وتنزيل البيانات"}</button></form>
         <div class="auth-links"><button type="button" class="link-btn" id="au_back">${esc(AX("back_login"))}</button></div>`;
     } else if (authView === "forgot") {
       html += `<h2>${esc(AX("forgot_title"))}</h2><p class="auth-sub">${esc(AX("forgot_sub"))}</p>
@@ -2676,26 +2676,26 @@
         <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${esc(AX("btn_reset"))}</button></form>
         <p class="auth-hint">${esc(AX("forgot_note"))}</p>
         ${cloudOn() || CLOUD ? `<div class="auth-mail-box" style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px">
-          <p class="auth-sub" style="margin:0 0 8px">📧 ${lang === "en" ? "Owner: get a reset link by email" : "المالك: أرسل رابط استرداد إلى بريدي"}</p>
-          ${txtField("au_email", lang === "en" ? "Owner's email" : "بريد المالك", "email", 'inputmode="email" dir="ltr"')}
-          <button type="button" class="secondary-btn full" id="au_email_send">📧 ${lang === "en" ? "Send link to my email" : "إرسال رابط إلى بريدي"}</button>
-          <p class="auth-hint" id="au_email_ok" hidden>✓ ${lang === "en" ? "If this email is registered, a link is on its way. Open it on this device to set a new password." : "إذا كان البريد مسجّلاً ستصلك رسالة خلال دقائق. افتح الرابط على هذا الجهاز لتعيين كلمة مرور جديدة."}</p>
+          <p class="auth-sub" style="margin:0 0 8px">📧 ${lang !== "ar" ? "Owner: get a reset link by email" : "المالك: أرسل رابط استرداد إلى بريدي"}</p>
+          ${txtField("au_email", lang !== "ar" ? "Owner's email" : "بريد المالك", "email", 'inputmode="email" dir="ltr"')}
+          <button type="button" class="secondary-btn full" id="au_email_send">📧 ${lang !== "ar" ? "Send link to my email" : "إرسال رابط إلى بريدي"}</button>
+          <p class="auth-hint" id="au_email_ok" hidden>✓ ${lang !== "ar" ? "If this email is registered, a link is on its way. Open it on this device to set a new password." : "إذا كان البريد مسجّلاً ستصلك رسالة خلال دقائق. افتح الرابط على هذا الجهاز لتعيين كلمة مرور جديدة."}</p>
         </div>` : ""}
         <div class="auth-links"><button type="button" class="link-btn" id="au_back">${esc(AX("back_login"))}</button></div>`;
     } else if (authView === "mfa") {
-      html += `<h2>🔐 ${lang === "en" ? "Two-step verification" : "التحقق بخطوتين"}</h2><p class="auth-sub">${lang === "en" ? "Open your authenticator app (Google Authenticator / Microsoft Authenticator) and enter the 6-digit code for 997 Laundry." : "افتح تطبيق المصادقة (Google Authenticator أو Microsoft Authenticator) واكتب الرمز المكوّن من 6 أرقام الخاص بـ 997 Laundry."}</p>
-        <form id="au_form" novalidate>${txtField("au_code", lang === "en" ? "6-digit code" : "الرمز (6 أرقام)", "one-time-code", 'inputmode="numeric" maxlength="8" style="letter-spacing:4px;font-size:20px;text-align:center"')}
-        <label class="check-line auth-trust"><input type="checkbox" id="au_trust" checked /> <span>${lang === "en" ? `Remember this device for ${MFA_TRUST_DAYS} days (don't ask for a code here again)` : `تذكّر هذا الجهاز ${MFA_TRUST_DAYS} يوماً (لا يطلب الرمز مرة أخرى عليه)`}</span></label>
-        <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${lang === "en" ? "Verify" : "تحقق"}</button></form>
+      html += `<h2>🔐 ${lang !== "ar" ? "Two-step verification" : "التحقق بخطوتين"}</h2><p class="auth-sub">${lang !== "ar" ? "Open your authenticator app (Google Authenticator / Microsoft Authenticator) and enter the 6-digit code for 997 Laundry." : "افتح تطبيق المصادقة (Google Authenticator أو Microsoft Authenticator) واكتب الرمز المكوّن من 6 أرقام الخاص بـ 997 Laundry."}</p>
+        <form id="au_form" novalidate>${txtField("au_code", lang !== "ar" ? "6-digit code" : "الرمز (6 أرقام)", "one-time-code", 'inputmode="numeric" maxlength="8" style="letter-spacing:4px;font-size:20px;text-align:center"')}
+        <label class="check-line auth-trust"><input type="checkbox" id="au_trust" checked /> <span>${lang !== "ar" ? `Remember this device for ${MFA_TRUST_DAYS} days (don't ask for a code here again)` : `تذكّر هذا الجهاز ${MFA_TRUST_DAYS} يوماً (لا يطلب الرمز مرة أخرى عليه)`}</span></label>
+        <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${lang !== "ar" ? "Verify" : "تحقق"}</button></form>
         <div class="auth-links"><button type="button" class="link-btn" id="au_back">${esc(AX("back_login"))}</button></div>`;
     } else if (authView === "mfaSetup") {
-      html += `<h2>🔐 ${lang === "en" ? "Set up two-step verification" : "إعداد التحقق بخطوتين"}</h2><p class="auth-sub">${authCtx.required ? (lang === "en" ? "The owner requires two-step verification for admin accounts. " : "المالك يشترط التحقق بخطوتين لحسابات الإدارة. ") : ""}${lang === "en" ? "1) Install Google Authenticator or Microsoft Authenticator. 2) Scan the code (or type the key). 3) Enter the 6-digit code." : "1) ثبّت تطبيق Google Authenticator أو Microsoft Authenticator. ‏2) امسح الرمز (أو اكتب المفتاح). ‏3) اكتب الرمز المكوّن من 6 أرقام."}</p>
+      html += `<h2>🔐 ${lang !== "ar" ? "Set up two-step verification" : "إعداد التحقق بخطوتين"}</h2><p class="auth-sub">${authCtx.required ? (lang !== "ar" ? "The owner requires two-step verification for admin accounts. " : "المالك يشترط التحقق بخطوتين لحسابات الإدارة. ") : ""}${lang !== "ar" ? "1) Install Google Authenticator or Microsoft Authenticator. 2) Scan the code (or type the key). 3) Enter the 6-digit code." : "1) ثبّت تطبيق Google Authenticator أو Microsoft Authenticator. ‏2) امسح الرمز (أو اكتب المفتاح). ‏3) اكتب الرمز المكوّن من 6 أرقام."}</p>
         <div id="au_mfa_qr" style="text-align:center;margin:8px 0 12px"><div class="auth-hint">☁ …</div></div>
-        <form id="au_form" novalidate>${txtField("au_code", lang === "en" ? "6-digit code" : "الرمز (6 أرقام)", "one-time-code", 'inputmode="numeric" maxlength="8" style="letter-spacing:4px;font-size:20px;text-align:center"')}
-        <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${lang === "en" ? "Turn on and continue" : "تفعيل ومتابعة"}</button></form>
-        <div class="auth-links"><button type="button" class="link-btn" id="au_back">${authCtx.fromSettings ? (lang === "en" ? "Cancel" : "إلغاء") : esc(AX("back_login"))}</button></div>`;
+        <form id="au_form" novalidate>${txtField("au_code", lang !== "ar" ? "6-digit code" : "الرمز (6 أرقام)", "one-time-code", 'inputmode="numeric" maxlength="8" style="letter-spacing:4px;font-size:20px;text-align:center"')}
+        <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${lang !== "ar" ? "Turn on and continue" : "تفعيل ومتابعة"}</button></form>
+        <div class="auth-links"><button type="button" class="link-btn" id="au_back">${authCtx.fromSettings ? (lang !== "ar" ? "Cancel" : "إلغاء") : esc(AX("back_login"))}</button></div>`;
     } else if (authView === "emailReset") {
-      html += `<h2>${lang === "en" ? "Set a new password" : "تعيين كلمة مرور جديدة"}</h2><p class="auth-sub">${lang === "en" ? "You opened the link from your email. Choose a new password." : "فتحت الرابط من بريدك. اختر كلمة مرور جديدة."}</p>
+      html += `<h2>${lang !== "ar" ? "Set a new password" : "تعيين كلمة مرور جديدة"}</h2><p class="auth-sub">${lang !== "ar" ? "You opened the link from your email. Choose a new password." : "فتحت الرابط من بريدك. اختر كلمة مرور جديدة."}</p>
         <form id="au_form" novalidate>${pwField("au_pw", AX("cp_new"), "new-password")}${pwField("au_pw2", AX("cp_new2"), "new-password")}
         <div class="auth-hint" style="margin:-6px 0 8px">${esc(AX("pw_rules", sec.minLen))}</div>
         <div class="auth-err" id="au_err" role="alert"></div><button type="submit" class="primary-btn full">${esc(AX("btn_save_continue"))}</button></form>
@@ -2882,7 +2882,7 @@
     // وعند النجاح نُنزّل بيانات المحل من جديد (نفس «ربط جهاز») — بدل «اسم أو كلمة مرور غير صحيحة» من بيانات قديمة
     if (!emp && String(ident).trim() && pw && !lockLeftMs("u:" + toLatinDigits(ident).trim().toLowerCase())) {
       const btn = $a("au_form").querySelector("button[type=submit]");
-      btn.disabled = true; setErr(lang === "en" ? "☁ Checking with the cloud…" : "☁ جاري التحقق من السحابة…");
+      btn.disabled = true; setErr(lang !== "ar" ? "☁ Checking with the cloud…" : "☁ جاري التحقق من السحابة…");
       // تغييرات على هذا الجهاز لم تُرفع بعد؟ تُحفظ في ملف قبل تنزيل نسخة السحابة
       try { if (CLOUD.status && (CLOUD.status().pending || 0) > 0) downloadLocalBackup("before-relink"); } catch (e) { /* تجاهل */ }
       const j = await CLOUD.joinDevice(String(ident).trim(), pw);
@@ -2909,7 +2909,7 @@
       } else if (c.error === "bad-credentials") {
         const r0 = attemptLogin(ident, "\u0000" + pw); // تُحسب محاولة فاشلة (والقفل بعد 5)
         // دخلت باسم الدخول؟ إذا أضاف صاحب الحساب بريد استرداد صار هو بريد الدخول في السحابة — جهاز لم يتزامن بعد لا يعرفه
-        const tip = !String(ident).includes("@") && isAdminRole(emp.role) ? (lang === "en" ? " — if you added a recovery e-mail, sign in with that e-mail instead" : " — إذا أضفت بريداً لاسترداد كلمة المرور، ادخل بالبريد بدل اسم الدخول") : "";
+        const tip = !String(ident).includes("@") && isAdminRole(emp.role) ? (lang !== "ar" ? " — if you added a recovery e-mail, sign in with that e-mail instead" : " — إذا أضفت بريداً لاسترداد كلمة المرور، ادخل بالبريد بدل اسم الدخول") : "";
         setErr((r0.err || AX("e_bad")) + tip); $a("au_pass").value = ""; $a("au_pass").focus();
         return;
       }
@@ -2926,7 +2926,7 @@
     }
     if (!signed && admin && r.emp.mfaOn && !isTrustedDevice(r.emp, null)) {
       secLog("login_fail", `دخول حساب إداري بدون التحقق بخطوتين (لا يوجد اتصال) — رُفض — ${r.emp.name}`, { u: r.emp.username, sev: "warn" });
-      setErr(lang === "en" ? "This admin account uses two-step verification — an internet connection is needed to sign in" : "حساب الإدارة محمي بالتحقق بخطوتين — الدخول يحتاج اتصال إنترنت"); return;
+      setErr(lang !== "ar" ? "This admin account uses two-step verification — an internet connection is needed to sign in" : "حساب الإدارة محمي بالتحقق بخطوتين — الدخول يحتاج اتصال إنترنت"); return;
     }
     if (signed && admin && sec.mfaRequired && !r.emp.mfaOn) { pendingUser = r.emp; showAuth("mfaSetup", "", { uid: cloudRes.uid, required: true }); return; }
     afterPasswordOk(r.emp);
@@ -2986,7 +2986,7 @@
   async function submitMfaCode() {
     const e = pendingUser; if (!e) { showAuth("login"); return; }
     const code = toLatinDigits($a("au_code").value).replace(/\D/g, "");
-    if (code.length !== 6) return setErr(lang === "en" ? "Enter the 6-digit code from your authenticator app" : "اكتب الرمز المكوّن من 6 أرقام من تطبيق المصادقة");
+    if (code.length !== 6) return setErr(lang !== "ar" ? "Enter the 6-digit code from your authenticator app" : "اكتب الرمز المكوّن من 6 أرقام من تطبيق المصادقة");
     const btn = $a("au_form").querySelector("button[type=submit]"); btn.disabled = true; setErr("☁ …");
     const v = await CLOUD.mfaVerify(authCtx.uid, authCtx.factor, code);
     btn.disabled = false;
@@ -2994,8 +2994,8 @@
       authCtx.tries = (authCtx.tries || 0) + 1;
       secLog("mfa_fail", `رمز تحقق بخطوتين خاطئ — ${e.name} (محاولة ${authCtx.tries})`, { u: e.username, sev: "warn" });
       if (authCtx.tries >= 3) secLog("alert", `🚨 رموز تحقق بخطوتين خاطئة متكررة لحساب «${e.name}» — ${deviceLabel()}`, { u: e.username, sev: "risk", target: "mfa:" + e.id });
-      if (authCtx.tries >= 5) { pendingUser = null; if (CLOUD.signOut) CLOUD.signOut(authCtx.uid); showAuth("login"); setErr(lang === "en" ? "Too many wrong codes — sign in again" : "رموز خاطئة كثيرة — سجّل الدخول من جديد"); return; }
-      $a("au_code").value = ""; return setErr(v.error === "bad-code" ? (lang === "en" ? "Wrong or expired code" : "الرمز غير صحيح أو انتهت صلاحيته") : cloudErr(v.error));
+      if (authCtx.tries >= 5) { pendingUser = null; if (CLOUD.signOut) CLOUD.signOut(authCtx.uid); showAuth("login"); setErr(lang !== "ar" ? "Too many wrong codes — sign in again" : "رموز خاطئة كثيرة — سجّل الدخول من جديد"); return; }
+      $a("au_code").value = ""; return setErr(v.error === "bad-code" ? (lang !== "ar" ? "Wrong or expired code" : "الرمز غير صحيح أو انتهت صلاحيته") : cloudErr(v.error));
     }
     e._mfaPassed = true;
     if ($a("au_trust") ? $a("au_trust").checked : false) trustThisDevice(e, authCtx.factor);
@@ -3008,17 +3008,17 @@
     if (r.error) { box.innerHTML = `<div class="auth-err">${esc(cloudErr(r.error))}</div>`; return; }
     authCtx.factor = r.id;
     box.innerHTML = `${r.qr ? `<img alt="QR" src="${esc(r.qr)}" style="width:180px;height:180px;background:#fff;border-radius:12px;padding:6px;border:1px solid var(--border)">` : ""}
-      <div class="auth-hint" style="margin-top:6px">${lang === "en" ? "Or enter this key in the app:" : "أو اكتب هذا المفتاح في التطبيق:"}</div>
+      <div class="auth-hint" style="margin-top:6px">${lang !== "ar" ? "Or enter this key in the app:" : "أو اكتب هذا المفتاح في التطبيق:"}</div>
       <div class="auth-code" id="au_mfa_secret" style="font-size:14px;letter-spacing:1px;word-break:break-all">${esc((r.secret || "").replace(/(.{4})/g, "$1 ").trim())}</div>`;
   }
   async function submitMfaSetup() {
     const e = pendingUser; if (!e || !authCtx.factor) return;
     const code = toLatinDigits($a("au_code").value).replace(/\D/g, "");
-    if (code.length !== 6) return setErr(lang === "en" ? "Enter the 6-digit code shown in the app" : "اكتب الرمز المكوّن من 6 أرقام الظاهر في التطبيق");
+    if (code.length !== 6) return setErr(lang !== "ar" ? "Enter the 6-digit code shown in the app" : "اكتب الرمز المكوّن من 6 أرقام الظاهر في التطبيق");
     const btn = $a("au_form").querySelector("button[type=submit]"); btn.disabled = true; setErr("☁ …");
     const v = await CLOUD.mfaVerify(authCtx.uid, authCtx.factor, code);
     btn.disabled = false;
-    if (v.error) return setErr(v.error === "bad-code" ? (lang === "en" ? "Wrong code — check the time on the phone and try the new code" : "الرمز غير صحيح — تأكد من وقت الجوال وجرّب الرمز الجديد") : cloudErr(v.error));
+    if (v.error) return setErr(v.error === "bad-code" ? (lang !== "ar" ? "Wrong code — check the time on the phone and try the new code" : "الرمز غير صحيح — تأكد من وقت الجوال وجرّب الرمز الجديد") : cloudErr(v.error));
     e.mfaOn = true; e.mfaAt = new Date().toISOString(); e.mfaTrust = []; e.mfaTrustResetAt = Date.now(); persistEmps();
     secLog("mfa_on", `تفعيل التحقق بخطوتين — ${e.name}`, { u: e.username, sev: "info" });
     e._mfaPassed = true;
@@ -3122,12 +3122,12 @@
     if (!ident || !pw) return setErr(AX("e_empty"));
     const btn = $a("au_form").querySelector("button[type=submit]");
     if (authCtx.replace) downloadLocalBackup("before-cloud"); // بيانات هذا الجهاز تُحفظ في ملف قبل استبدالها
-    btn.disabled = true; setErr(lang === "en" ? "☁ Downloading the shop's data…" : "☁ جاري تنزيل بيانات المحل…");
+    btn.disabled = true; setErr(lang !== "ar" ? "☁ Downloading the shop's data…" : "☁ جاري تنزيل بيانات المحل…");
     const r = await CLOUD.joinDevice(ident, pw);
     btn.disabled = false;
     if (r.error) {
       // رقم وظيفي على جهاز جديد: لا توجد قائمة موظفين بعد لمعرفة صاحبه — رسالة واضحة بدل «اسم أو كلمة مرور غير صحيحة»
-      if (/^\s*[0-9٠-٩]+\s*$/.test(ident) && r.error === "bad-credentials") return setErr(lang === "en" ? "That looks like an employee number. On a new device type your USERNAME (e.g. Yassen997) — ask the owner if you don't know it." : "هذا رقم وظيفي. على جهاز جديد اكتب «اسم الدخول» (مثل Yassen997) — اسأل المالك إذا ما تعرفه.");
+      if (/^\s*[0-9٠-٩]+\s*$/.test(ident) && r.error === "bad-credentials") return setErr(lang !== "ar" ? "That looks like an employee number. On a new device type your USERNAME (e.g. Yassen997) — ask the owner if you don't know it." : "هذا رقم وظيفي. على جهاز جديد اكتب «اسم الدخول» (مثل Yassen997) — اسأل المالك إذا ما تعرفه.");
       return setErr(cloudErr(r.error));
     }
     const list = JSON.parse(localStorage.getItem("l997_employees") || "[]");
@@ -3171,15 +3171,15 @@
   }
   async function sendRecoveryEmail() {
     const email = ($a("au_email") && $a("au_email").value || "").trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setErr(lang === "en" ? "Enter the owner's email" : "اكتب بريد المالك");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setErr(lang !== "ar" ? "Enter the owner's email" : "اكتب بريد المالك");
     const left = lockLeftMs("mail");
     if (left > 0) return setErr(AX("e_locked", Math.ceil(left / 60000)));
     attFail("mail");
     const btn = $a("au_email_send"); if (btn) btn.disabled = true;
-    setErr(lang === "en" ? "📧 Sending…" : "📧 جاري الإرسال…");
+    setErr(lang !== "ar" ? "📧 Sending…" : "📧 جاري الإرسال…");
     const r = await CLOUD.sendRecovery(email, recoveryLanding());
     if (btn) btn.disabled = false;
-    if (r.error) return setErr(r.error === "rate-limit" ? (lang === "en" ? "Too many emails — try again in an hour" : "طلبات كثيرة — حاول بعد ساعة") : cloudErr(r.error));
+    if (r.error) return setErr(r.error === "rate-limit" ? (lang !== "ar" ? "Too many emails — try again in an hour" : "طلبات كثيرة — حاول بعد ساعة") : cloudErr(r.error));
     setErr("");
     const ok = $a("au_email_ok"); if (ok) ok.hidden = false;
   }
@@ -3200,7 +3200,7 @@
     const btn = $a("au_form").querySelector("button[type=submit]"); btn.disabled = true; setErr("☁ …");
     const r = await CLOUD.completeRecovery(authCtx.token, p1);
     btn.disabled = false;
-    if (r.error) return setErr(r.error === "link-expired" ? (lang === "en" ? "This link has expired — request a new one" : "انتهت صلاحية الرابط — اطلب رابطاً جديداً") : cloudErr(r.error));
+    if (r.error) return setErr(r.error === "link-expired" ? (lang !== "ar" ? "This link has expired — request a new one" : "انتهت صلاحية الرابط — اطلب رابطاً جديداً") : cloudErr(r.error));
     const e = emps().find((x) => x.cloudUserId && x.cloudUserId === r.uid);
     if (e) {
       setPassword(e, p1, false); attClear("u:" + e.id);
@@ -3433,7 +3433,7 @@
     if (needsSetup()) showAuth("setup");
     else showAuth("login", notice);
     let joined = false; try { joined = !!localStorage.getItem("l997_cloud_joined_notice"); localStorage.removeItem("l997_cloud_joined_notice"); } catch (e) { joined = false; }
-    if (joined) setErr(lang === "en" ? "☁ The shop's data is on this device now — sign in." : "☁ تم تنزيل بيانات المحل على هذا الجهاز — سجّل الدخول الآن.");
+    if (joined) setErr(lang !== "ar" ? "☁ The shop's data is on this device now — sign in." : "☁ تم تنزيل بيانات المحل على هذا الجهاز — سجّل الدخول الآن.");
   }
 
   /* ------------------------------ البحث العام ------------------------------ */
@@ -3486,7 +3486,7 @@
       cash_in: "Total money received", cash_methods: "Collected by payment method", orders_count: "Paid orders", created_count: "New orders received",
     },
   };
-  const FX = (k, ...a) => { const d = FT[lang] || FT.ar; const v = d[k] !== undefined ? d[k] : FT.ar[k]; return typeof v === "function" ? v(...a) : v; };
+  const FX = (k, ...a) => { const d = FT[lang] || (lang === "ur" ? FT.en : FT.ar); const v = d[k] !== undefined ? d[k] : FT.ar[k]; return typeof v === "function" ? v(...a) : v; };
   window.FX997 = FX;
   const FIN = window.L997Finance;
   function finData() {
@@ -3771,7 +3771,7 @@
       .map((i) => (Number(i.qty) <= 0 ? FX("out_stock", esc(i.name)) : FX("low_stock", esc(i.name), round3(i.qty), esc(i.unit || ""))));
     if (can("approve_closing") && window.L997Enterprise) {
       const pend = FIN.unclosedDays(finData(), window.L997Enterprise.data.closures, FIN.addDays(FIN.todayStr(), -7), FIN.addDays(FIN.todayStr(), -1));
-      if (pend.length) stockAlerts.unshift(`📅 ${lang === "en" ? "Days not closed" : "أيام لم يُعتمد إغلاقها"}: ${pend.map((x) => x.slice(5)).join("، ")}`);
+      if (pend.length) stockAlerts.unshift(`📅 ${lang !== "ar" ? "Days not closed" : "أيام لم يُعتمد إغلاقها"}: ${pend.map((x) => x.slice(5)).join("، ")}`);
     }
     const attList = document.getElementById("attentionList");
     attList.innerHTML = attention.length === 0 && stockAlerts.length === 0
@@ -4004,7 +4004,7 @@
     const pk = (items || []).filter((it) => it.fromPackageId);
     return { n: pk.length, pieces: pk.reduce((a, it) => a + pkgUnits(it), 0), value: round3(pk.reduce((a, it) => a + pkgLineValue(it), 0)), cost: round3(pk.reduce((a, it) => a + pkgLineCost(it), 0)) };
   }
-  const pkgWLabel = (w) => (w > 1 ? (lang === "en" ? ` (each = ${w} pcs)` : ` (القطعة = ${w})`) : "");
+  const pkgWLabel = (w) => (w > 1 ? (lang !== "ar" ? ` (each = ${w} pcs)` : ` (القطعة = ${w})`) : "");
   // الباقة تغطي الصنف والخدمة، وفيها رصيد كافٍ لقطعة واحدة على الأقل بوزنها
   function pkgFits(cp, clothingId, serviceId) {
     const w = pkgWeightFor(cp, clothingId, serviceId);
@@ -4020,7 +4020,7 @@
     return cp.serviceType === serviceId && (!Array.isArray(cp.garments) || cp.garments.length === 0 || cp.garments.includes(clothingId));
   }
   function garmentsLabel(list, max) {
-    if (!Array.isArray(list) || list.length === 0) return lang === "en" ? "All garments" : "كل الأصناف";
+    if (!Array.isArray(list) || list.length === 0) return lang !== "ar" ? "All garments" : "كل الأصناف";
     const names = list.map(clothingName);
     return max && names.length > max ? names.slice(0, max).join("، ") + ` (+${names.length - max})` : names.join("، ");
   }
@@ -4134,7 +4134,7 @@
     document.getElementById("orderPriority").value = on.length ? "urgent" : "normal";
     if (tg) { tg.checked = draftItems.length ? on.length > 0 && on.length === can0.length : draftUrgentAll; tg.indeterminate = on.length > 0 && on.length < can0.length; }
     const hint = document.getElementById("posUrgentHint");
-    if (hint) hint.textContent = on.length && on.length < draftItems.length ? `⚡ ${on.reduce((a, it) => a + it.qty, 0)} ${lang === "en" ? "urgent pieces" : "قطعة مستعجلة"} · ${draftItems.filter((it) => !it.urgent).reduce((a, it) => a + it.qty, 0)} ${lang === "en" ? "normal" : "عادية"}` : "";
+    if (hint) hint.textContent = on.length && on.length < draftItems.length ? `⚡ ${on.reduce((a, it) => a + it.qty, 0)} ${lang !== "ar" ? "urgent pieces" : "قطعة مستعجلة"} · ${draftItems.filter((it) => !it.urgent).reduce((a, it) => a + it.qty, 0)} ${lang !== "ar" ? "normal" : "عادية"}` : "";
   }
   function renderOrderItemsTable() {
     syncDraftPriority();
@@ -4153,10 +4153,10 @@
           <div class="pos-cart-row-title">${clothingName(it.clothingId)}</div>
           <div class="pos-cart-row-sub">
             ${it.fromPackageId
-              ? `<span style="color:var(--success);font-weight:800">🎟 من الباقة (${esc(it.packageName)})${pkgWLabel(it.pkgW || 1)}${(() => { const cp = customerPackages.find((p) => p.id === it.fromPackageId); return cp ? ` — متبقي ${Math.max(0, pkgLeftInDraft(cp))}` : ""; })()}</span> · <span class="inv-muted">${lang === "en" ? "value" : "قيمتها"} ${money(pkgLineValue(it))}</span> <button type="button" class="mini-btn pkg-line-btn" data-line-paid="${it.id}" title="${lang === "en" ? "Charge this item normally (outside the package)" : "احسب هذه القطع بالسعر العادي (خارج الباقة)"}">💵 ${lang === "en" ? "Pay instead" : "خارج الباقة"}</button>`
+              ? `<span style="color:var(--success);font-weight:800">🎟 من الباقة (${esc(it.packageName)})${pkgWLabel(it.pkgW || 1)}${(() => { const cp = customerPackages.find((p) => p.id === it.fromPackageId); return cp ? ` — متبقي ${Math.max(0, pkgLeftInDraft(cp))}` : ""; })()}</span> · <span class="inv-muted">${lang !== "ar" ? "value" : "قيمتها"} ${money(pkgLineValue(it))}</span> <button type="button" class="mini-btn pkg-line-btn" data-line-paid="${it.id}" title="${lang !== "ar" ? "Charge this item normally (outside the package)" : "احسب هذه القطع بالسعر العادي (خارج الباقة)"}">💵 ${lang !== "ar" ? "Pay instead" : "خارج الباقة"}</button>`
               : `<select class="pos-cart-row-service-select" data-service-change="${it.id}">
                   ${SERVICES_DEFAULT.filter((s) => offerPrice(it.clothingId, s.id) > 0 || s.id === it.serviceId).map((s) => `<option value="${s.id}" ${s.id === it.serviceId ? "selected" : ""}>${t(s.key)}</option>`).join("")}
-                </select> · ${money(it.unit)} × ${it.qty}${lineCanUsePkg(it) ? ` <button type="button" class="mini-btn pkg-line-btn" data-line-pkg="${it.id}">🎟 ${lang === "en" ? "From package" : "من الباقة"}</button>` : ""}`}
+                </select> · ${money(it.unit)} × ${it.qty}${lineCanUsePkg(it) ? ` <button type="button" class="mini-btn pkg-line-btn" data-line-pkg="${it.id}">🎟 ${lang !== "ar" ? "From package" : "من الباقة"}</button>` : ""}`}
             ${it.note ? " · " + esc(it.note) : ""}
           </div>
         </div>
@@ -4166,14 +4166,14 @@
           <button type="button" data-qty-plus="${it.id}">＋</button>
         </div>
         <div class="pos-cart-row-price">${money(it.total)}</div>
-        <button type="button" class="pos-urgent-chip ${it.urgent ? "on" : ""}" data-urgent-line="${it.id}" ${urgentBlocked(it) ? `disabled title="${lang === "en" ? "No urgent service for this item" : "لا توجد خدمة مستعجلة لهذا الصنف"}"` : `title="${lang === "en" ? "Urgent" : "مستعجل"}"`}>⚡</button>
+        <button type="button" class="pos-urgent-chip ${it.urgent ? "on" : ""}" data-urgent-line="${it.id}" ${urgentBlocked(it) ? `disabled title="${lang !== "ar" ? "No urgent service for this item" : "لا توجد خدمة مستعجلة لهذا الصنف"}"` : `title="${lang !== "ar" ? "Urgent" : "مستعجل"}"`}>⚡</button>
         <button type="button" class="pos-cart-remove" data-remove="${it.id}">✕</button>
       </div>`).join("");
     body.querySelectorAll("[data-line-paid]").forEach((b) => (b.onclick = () => {
       const it = draftItems.find((x) => x.id === b.dataset.linePaid); if (!it) return;
       delete it.fromPackageId; delete it.packageName; delete it.pkgW;
       it.unit = priceFor(it.clothingId, it.serviceId); it.total = round3(it.unit * it.qty);
-      toast(lang === "en" ? "Charged normally — outside the package" : `«${clothingName(it.clothingId)}» صارت بالسعر العادي (خارج الباقة)`);
+      toast(lang !== "ar" ? "Charged normally — outside the package" : `«${clothingName(it.clothingId)}» صارت بالسعر العادي (خارج الباقة)`);
       renderOrderItemsTable(); updateSummary(); renderProductGrid();
     }));
     body.querySelectorAll("[data-line-pkg]").forEach((b) => (b.onclick = () => {
@@ -4265,9 +4265,9 @@
   // وصف الكود: «خصم 45%» أو «سعر القطعة 0.300» أو «الطلب مجاني»
   function codeDesc(c) {
     if (!c) return "";
-    if (c.type === "piece") return lang === "en" ? `piece price ${money(c.piecePrice)}` : `سعر القطعة ${money(c.piecePrice)}`;
-    if (Number(c.percent) >= 100) return lang === "en" ? "free order (100%)" : "الطلب مجاني (100%)";
-    return lang === "en" ? `${c.percent}% off` : `خصم ${c.percent}%`;
+    if (c.type === "piece") return lang !== "ar" ? `piece price ${money(c.piecePrice)}` : `سعر القطعة ${money(c.piecePrice)}`;
+    if (Number(c.percent) >= 100) return lang !== "ar" ? "free order (100%)" : "الطلب مجاني (100%)";
+    return lang !== "ar" ? `${c.percent}% off` : `خصم ${c.percent}%`;
   }
   // خصم الكود على السلة: نسبة من (القطع + الإضافات + الاستعجال)، أو سعر موحّد للقطعة (لا يرفع سعر قطعة أرخص، ولا يمس قطع الباقات)
   function codeDiscountOf(c, codeBase) {
@@ -4290,7 +4290,7 @@
   function renderPkgMode() {
     const box = document.getElementById("posPkgMode"), sb = document.getElementById("posSplitBox");
     if (!box || !sb) return;
-    const pk = draftCustomerId ? activePackagesForCustomer(draftCustomerId) : [], en = lang === "en";
+    const pk = draftCustomerId ? activePackagesForCustomer(draftCustomerId) : [], en = lang !== "ar";
     if (!pk.length) { box.innerHTML = ""; sb.innerHTML = ""; return; }
     const svcN = [...new Set(pk.map((cp) => serviceName(cp.serviceType)))].join(" / ");
     box.innerHTML = `<div class="pkg-mode">
@@ -4350,7 +4350,7 @@
       bar.querySelector("#posBarCart").addEventListener("click", () => document.querySelector("#page-new-order .pos-cart")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       bar.querySelector("#posBarSave").addEventListener("click", () => document.getElementById("posSaveOrderMainBtn").click());
     }
-    const pieces = draftItems.reduce((n, it) => n + it.qty, 0), en = lang === "en";
+    const pieces = draftItems.reduce((n, it) => n + it.qty, 0), en = lang !== "ar";
     bar.hidden = pieces === 0;
     document.body.classList.toggle("pos-bar-on", pieces > 0);
     bar.querySelector("#posBarPieces").textContent = pieces;
@@ -4401,7 +4401,7 @@
     draftUrgentAll = e.target.checked;
     draftItems.forEach((it) => { it.urgent = draftUrgentAll && !urgentBlocked(it); });
     const blocked = draftUrgentAll ? draftItems.filter(urgentBlocked) : [];
-    if (blocked.length) toast(`${lang === "en" ? "No urgent service for" : "لا توجد خدمة مستعجلة لـ"}: ${[...new Set(blocked.map((it) => clothingName(it.clothingId)))].join("، ")}${blocked.length < draftItems.length ? (lang === "en" ? " — the other pieces are urgent" : " — بقية القطع صارت مستعجلة") : ""}`);
+    if (blocked.length) toast(`${lang !== "ar" ? "No urgent service for" : "لا توجد خدمة مستعجلة لـ"}: ${[...new Set(blocked.map((it) => clothingName(it.clothingId)))].join("، ")}${blocked.length < draftItems.length ? (lang !== "ar" ? " — the other pieces are urgent" : " — بقية القطع صارت مستعجلة") : ""}`);
     renderOrderItemsTable(); updateSummary();
   });
   function clearDraftCode(notify) {
@@ -4639,7 +4639,7 @@
     // 2) الطلب المدفوع: القطع العادية + الخصم والإضافات، بدون توصيل (يتبع طلب الباقة)
     draftItems = paidL; draftDelivery = blankDelivery(); draftExtras = keep.extras; draftCode = keep.code; document.getElementById("discountAmount").value = keep.disc;
     document.getElementById("orderPriority").value = paidL.some((it) => it.urgent) ? "urgent" : "normal";
-    document.getElementById("orderNotes").value = [keep.notes, `${lang === "en" ? "Paid part of package order" : "الجزء المدفوع من طلب الباقة"} #${o1.number}`].filter(Boolean).join(" — ");
+    document.getElementById("orderNotes").value = [keep.notes, `${lang !== "ar" ? "Paid part of package order" : "الجزء المدفوع من طلب الباقة"} #${o1.number}`].filter(Boolean).join(" — ");
     const o2 = buildOrder({ discountReason: reason, approver, number: number2 });
     if (o2) {
       o1.linkedOrderId = o2.id; o2.linkedOrderId = o1.id;
@@ -4651,7 +4651,7 @@
     resetDraft();
     if (andPrint) { printOrder(o1.id); if (o2) setTimeout(() => printOrder(o2.id), 800); }
     goOrders();
-    toast(o2 ? (lang === "en" ? `Saved 2 orders: #${o1.number} (package) + #${o2.number} (paid)` : `✅ انحفظ طلبين: #${o1.number} من الباقة + #${o2.number} مدفوع`) : `#${o1.number}`);
+    toast(o2 ? (lang !== "ar" ? `Saved 2 orders: #${o1.number} (package) + #${o2.number} (paid)` : `✅ انحفظ طلبين: #${o1.number} من الباقة + #${o2.number} مدفوع`) : `#${o1.number}`);
     showOrderSavedPrompt(o2 || o1, cust);
   }
 
@@ -4671,7 +4671,7 @@
         // مع السحابة: الرقم التالي بالتسلسل يأتي من الخادم لحظة الحفظ — لا يتكرر ولا يقفز بين الأجهزة
         if (cloudOn()) {
           number = await CLOUD.reserveNumber(orders.reduce((m, o) => Math.max(m, Number(o.number) || 0), 0) + 1);
-          if (!number) toast(lang === "en" ? "No internet: local order number used — check for duplicates later" : "بدون إنترنت: رقم الطلب محلي — قد يتكرر مع جهاز آخر، راجعه لاحقاً");
+          if (!number) toast(lang !== "ar" ? "No internet: local order number used — check for duplicates later" : "بدون إنترنت: رقم الطلب محلي — قد يتكرر مع جهاز آخر، راجعه لاحقاً");
         }
       } finally { savingOrder = false; }
       if (splitOn()) { await saveSplitOrders(reason, overridden ? approver : null, number, andPrint); return; }
@@ -4807,14 +4807,14 @@
   function dueReminderData(c) {
     const cs = FIN.customerSummary(c, orders, ledger);
     const rows = cs.rows.filter((r) => r.remaining > 0 && r.state !== "in_progress");
-    const lines = rows.map((r) => `• #${r.order.number}: ${money(r.remaining)}${r.state === "due_now" ? (lang === "en" ? " (ready for pickup)" : " (جاهز للاستلام)") : ""}`);
+    const lines = rows.map((r) => `• #${r.order.number}: ${money(r.remaining)}${r.state === "due_now" ? (lang !== "ar" ? " (ready for pickup)" : " (جاهز للاستلام)") : ""}`);
     const other = round3(cs.totalOwed - rows.reduce((a, r) => a + r.remaining, 0));
-    if (other > 0.0005) lines.push(`• ${lang === "en" ? "Previous balance" : "رصيد سابق"}: ${money(other)}`);
+    if (other > 0.0005) lines.push(`• ${lang !== "ar" ? "Previous balance" : "رصيد سابق"}: ${money(other)}`);
     return { total: cs.totalOwed, data: { name: c.name, amount: money(cs.totalOwed), lines: lines.join("\n") } };
   }
   function sendDueReminder(c) {
     const r = dueReminderData(c);
-    if (!(r.total > 0)) { toast(lang === "en" ? "Nothing is owed by this customer" : "لا يوجد مبلغ مستحق على هذا العميل"); return; }
+    if (!(r.total > 0)) { toast(lang !== "ar" ? "Nothing is owed by this customer" : "لا يوجد مبلغ مستحق على هذا العميل"); return; }
     openWhatsApp(c.phone, waMsg("due", r.data));
     logActivity(`تذكير واتساب بالمستحق — ${c.name} — ${money(r.total)}`);
   }
@@ -4976,7 +4976,7 @@
       const cp = customerPackages.find((p) => p.id === id);
       if (!cp) return "";
       const usedHere = order.items.filter((it) => it.fromPackageId === id).reduce((s, it) => s + pkgUnits(it), 0);
-      return lang === "en" ? `Package «${cp.name}»: ${usedHere} used — ${cp.remainingPieces} of ${cp.totalPieces} left`
+      return lang !== "ar" ? `Package «${cp.name}»: ${usedHere} used — ${cp.remainingPieces} of ${cp.totalPieces} left`
         : `باقة «${cp.name}»: استُخدم ${arPcs(usedHere)} — متبقي ${cp.remainingPieces} من ${cp.totalPieces}`;
     }).filter(Boolean);
   }
@@ -5022,8 +5022,8 @@
       }
       if (f.type === "checks") {
         const sel = new Set(f.value || []);
-        return `<div class="qf-checks" id="${id}"><span class="qf-checks-label">${esc(f.label)}</span>${f.search ? `<input type="search" class="qf-checks-search" placeholder="🔍 ${lang === "en" ? "Search" : "بحث"}" autocomplete="off" />` : ""}
-          ${f.groups ? `<div class="qf-checks-tools">${f.groups.map((g) => `<button type="button" class="mini-btn" data-qf-group="${esc(g.value)}">${esc(g.label)}</button>`).join("")}<button type="button" class="mini-btn" data-qf-group="__all">${lang === "en" ? "All" : "الكل"}</button><button type="button" class="mini-btn" data-qf-group="__none">${lang === "en" ? "None" : "إلغاء الكل"}</button></div>` : ""}
+        return `<div class="qf-checks" id="${id}"><span class="qf-checks-label">${esc(f.label)}</span>${f.search ? `<input type="search" class="qf-checks-search" placeholder="🔍 ${lang !== "ar" ? "Search" : "بحث"}" autocomplete="off" />` : ""}
+          ${f.groups ? `<div class="qf-checks-tools">${f.groups.map((g) => `<button type="button" class="mini-btn" data-qf-group="${esc(g.value)}">${esc(g.label)}</button>`).join("")}<button type="button" class="mini-btn" data-qf-group="__all">${lang !== "ar" ? "All" : "الكل"}</button><button type="button" class="mini-btn" data-qf-group="__none">${lang !== "ar" ? "None" : "إلغاء الكل"}</button></div>` : ""}
           <div class="qf-checks-grid">${f.options.map((o) => `<label class="qf-check"><input type="checkbox" value="${esc(o.value)}" data-group="${esc(o.group || "")}" ${sel.has(o.value) ? "checked" : ""}><span>${esc(o.label)}</span></label>`).join("")}</div></div>`;
       }
       if (f.type === "textarea") {
@@ -5191,11 +5191,11 @@
     if (r && r.ok) {
       order.waReceiptAt = new Date().toISOString(); persistAll();
       logActivity(`إرسال إيصال الطلب #${order.number} تلقائياً على واتساب (Business API) — ${cust.name}`);
-      toast(lang === "en" ? `✓ Receipt sent to ${cust.name} on WhatsApp automatically` : `✓ أُرسلت صورة الإيصال إلى ${cust.name} على واتساب تلقائياً`);
+      toast(lang !== "ar" ? `✓ Receipt sent to ${cust.name} on WhatsApp automatically` : `✓ أُرسلت صورة الإيصال إلى ${cust.name} على واتساب تلقائياً`);
       return true;
     }
     logActivity(`تعذّر الإرسال التلقائي لإيصال الطلب #${order.number}: ${(r && r.error) || "خطأ"}${waErrHint(r) ? " — " + waErrHint(r) : ""}`);
-    toast(lang === "en" ? `Automatic WhatsApp failed (${(r && r.error) || "error"}) — send it manually` : `تعذّر الإرسال التلقائي (${(r && r.error) || "خطأ"}) — أرسله يدوياً`);
+    toast(lang !== "ar" ? `Automatic WhatsApp failed (${(r && r.error) || "error"}) — send it manually` : `تعذّر الإرسال التلقائي (${(r && r.error) || "خطأ"}) — أرسله يدوياً`);
     waPrompt(`إرسال إيصال الطلب #${order.number} يدوياً`, "الإرسال التلقائي لم يتم — اضغط لنسخ صورة الإيصال وفتح محادثة العميل.", "📲 نسخ الإيصال وفتح واتساب", () => sendReceiptImageManual(order, cust));
     return false;
   }
@@ -5208,7 +5208,7 @@
     try { if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) { await navigator.clipboard.write([new window.ClipboardItem({ "image/png": img.blob })]); copied = true; } } catch (e) { copied = false; }
     logActivity(`إرسال إيصال الطلب #${order.number} على واتساب (${copied ? "صورة منسوخة" : "معاينة"}) — ${cust.name}`);
     if (copied) {
-      toast(lang === "en" ? "Receipt image copied — in WhatsApp: press and hold the message box → Paste → Send" : "📋 تم نسخ صورة الإيصال — في واتساب: اضغط مطوّلاً في خانة الكتابة ← «لصق» ← إرسال", 7000);
+      toast(lang !== "ar" ? "Receipt image copied — in WhatsApp: press and hold the message box → Paste → Send" : "📋 تم نسخ صورة الإيصال — في واتساب: اضغط مطوّلاً في خانة الكتابة ← «لصق» ← إرسال", 7000);
       openWhatsApp(cust.phone, text);
       return "copied";
     }
@@ -5293,7 +5293,7 @@
   }
   async function shareReceiptFile(order, cust, kind) {
     const r = await buildReceiptFile(order, cust, kind);
-    const caption = lang === "en" ? `Receipt for order #${order.number} — 997 Laundry` : `إيصال طلبك رقم #${order.number} — 997 Laundry`;
+    const caption = lang !== "ar" ? `Receipt for order #${order.number} — 997 Laundry` : `إيصال طلبك رقم #${order.number} — 997 Laundry`;
     logActivity(`مشاركة إيصال ${kind === "image" ? "صورة" : "PDF"} للطلب #${order.number} بواسطة ${me ? me.name : ""}`);
     // الملف وحده على كل الأجهزة: مع نص مرافق يرسل واتساب الملف مرتين (أندرويد) أو النص فقط (آيفون)
     const data = r.file ? { files: [r.file] } : null;
@@ -5444,17 +5444,17 @@
     (order.editHistory = order.editHistory || []).push({ at: new Date().toISOString(), by: me ? me.name : "", reason: `رقم مكرر #${old} → #${number}`, before: { pieces: piecesOf(order), total: order.payment.total }, after: { pieces: piecesOf(order), total: order.payment.total } });
     logActivity(`تغيير رقم الطلب المكرر #${old} إلى #${number} بواسطة ${me ? me.name : ""}`);
     persistAll(); renderOrderDialog(); renderOrdersPage();
-    toast(lang === "en" ? `New number #${number} — tell the customer` : `الرقم الجديد #${number} — أبلغ العميل`);
+    toast(lang !== "ar" ? `New number #${number} — tell the customer` : `الرقم الجديد #${number} — أبلغ العميل`);
   }
   // المالك: ترقيم كل الطلبات 1، 2، 3… حسب تاريخ الإنشاء. الرقم القديم يُحفظ في الطلب ويبقى قابلاً للبحث
   // (إيصالات العملاء القديمة)، ويُسجَّل في سجل الطلب وسجل النشاط. يتطلب اتصالاً وأن تكون كل الأجهزة متزامنة.
   function renumberAllOrders() {
     if (role !== "owner") { denied(); return; }
     const st0 = cloudOn() ? CLOUD.status() : null;
-    if (st0 && (!st0.online || st0.pending)) { toast(lang === "en" ? "Wait until this device shows ☁ Synced ✓, then try again" : "انتظر حتى تظهر «☁ متزامن ✓» على هذا الجهاز ثم أعد المحاولة"); return; }
+    if (st0 && (!st0.online || st0.pending)) { toast(lang !== "ar" ? "Wait until this device shows ☁ Synced ✓, then try again" : "انتظر حتى تظهر «☁ متزامن ✓» على هذا الجهاز ثم أعد المحاولة"); return; }
     const sorted = orders.slice().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || (Number(a.number) || 0) - (Number(b.number) || 0));
     const changes = sorted.map((o, i) => ({ o, to: String(i + 1).padStart(5, "0") })).filter((x) => x.o.number !== x.to);
-    if (!changes.length) { toast(lang === "en" ? "Order numbers are already in sequence ✓" : "أرقام الطلبات مرتبة بالفعل ✓"); return; }
+    if (!changes.length) { toast(lang !== "ar" ? "Order numbers are already in sequence ✓" : "أرقام الطلبات مرتبة بالفعل ✓"); return; }
     const sample = changes.slice(0, 5).map((x) => `#${x.o.number} → #${x.to}`).join("، ");
     openQuickForm({
       title: "🔢 ترتيب أرقام الطلبات",
@@ -5472,7 +5472,7 @@
         settings.orderSeq = sorted.length + 1;
         logActivity(`ترتيب أرقام الطلبات: ${changes.length} طلب أُعيد ترقيمه حسب تاريخ الإنشاء (1–${sorted.length}) بواسطة ${me ? me.name : ""}`);
         persistAll(); renderOrdersPage();
-        toast(lang === "en" ? `${changes.length} orders renumbered 1–${sorted.length}` : `تم ترتيب ${changes.length} طلب (1–${sorted.length})`);
+        toast(lang !== "ar" ? `${changes.length} orders renumbered 1–${sorted.length}` : `تم ترتيب ${changes.length} طلب (1–${sorted.length})`);
         // السحابة: بعد رفع الأرقام الجديدة يبدأ الرقم التالي من بعد آخر طلب
         if (cloudOn()) {
           const next = sorted.length + 1;
@@ -5480,7 +5480,7 @@
             await CLOUD.syncNow();
             if (CLOUD.status().pending && n > 0) { setTimeout(() => tryCounter(n - 1), 2000); return; }
             const r = await CLOUD.setOrderCounter(next);
-            if (r.error) toast(lang === "en" ? "Numbers saved; the cloud counter could not be updated — run the latest setup.sql" : "تم حفظ الأرقام؛ تعذّر تحديث عدّاد السحابة — شغّل ملف setup.sql الأحدث في Supabase");
+            if (r.error) toast(lang !== "ar" ? "Numbers saved; the cloud counter could not be updated — run the latest setup.sql" : "تم حفظ الأرقام؛ تعذّر تحديث عدّاد السحابة — شغّل ملف setup.sql الأحدث في Supabase");
           };
           setTimeout(() => tryCounter(10), 500);
         }
@@ -5522,9 +5522,9 @@
       const cust = customers.find((c) => c.id === o.customerId);
       const pieces = o.items.reduce((s, it) => s + it.qty, 0);
       return `<tr>
-        <td><strong>#${o.number}</strong>${dupNumber(o) ? ` <span class="status-badge status-cancelled" title="رقم مكرر">⚠ ${lang === "en" ? "duplicate no." : "رقم مكرر"}</span>` : ""}</td><td>${cust ? esc(cust.name) : "—"}</td><td>${pieces}</td><td>${money(o.payment.total)}</td>
+        <td><strong>#${o.number}</strong>${dupNumber(o) ? ` <span class="status-badge status-cancelled" title="رقم مكرر">⚠ ${lang !== "ar" ? "duplicate no." : "رقم مكرر"}</span>` : ""}</td><td>${cust ? esc(cust.name) : "—"}</td><td>${pieces}</td><td>${money(o.payment.total)}</td>
         <td><span class="priority-badge ${o.priority === "urgent" ? "priority-urgent" : "priority-normal"}">${o.priority === "urgent" ? t("opt_urgent") : t("opt_normal")}</span></td>
-        <td><span class="status-badge ${statusClass(o.status)}">${statusLabel(o.status)}</span>${o.status === "ready" && !o.paymentConfirmed ? ` <span class="priority-badge priority-urgent">${lang === "en" ? "Unpaid" : "غير مدفوع"}</span>` : ""}</td>
+        <td><span class="status-badge ${statusClass(o.status)}">${statusLabel(o.status)}</span>${o.status === "ready" && !o.paymentConfirmed ? ` <span class="priority-badge priority-urgent">${lang !== "ar" ? "Unpaid" : "غير مدفوع"}</span>` : ""}</td>
         <td>${o.expectedDelivery ? fmtDT(o.expectedDelivery) : "—"}</td>
         <td class="row-actions"><button class="mini-btn" data-view="${o.id}">${lang === "ar" ? "عرض" : "View"}</button></td>
       </tr>`;
@@ -5533,7 +5533,7 @@
     cards.innerHTML = list.map((o) => {
       const cust = customers.find((c) => c.id === o.customerId);
       return `<div class="order-card-mobile">
-        <div class="top"><strong>#${o.number} — ${cust ? esc(cust.name) : "—"}</strong><span class="status-badge ${statusClass(o.status)}">${statusLabel(o.status)}${o.status === "ready" && !o.paymentConfirmed ? (lang === "en" ? " · Unpaid" : " · غير مدفوع") : ""}</span></div>
+        <div class="top"><strong>#${o.number} — ${cust ? esc(cust.name) : "—"}</strong><span class="status-badge ${statusClass(o.status)}">${statusLabel(o.status)}${o.status === "ready" && !o.paymentConfirmed ? (lang !== "ar" ? " · Unpaid" : " · غير مدفوع") : ""}</span></div>
         <div class="meta">${money(o.payment.total)} · ${o.priority === "urgent" ? t("opt_urgent") : t("opt_normal")}</div>
         <div class="actions"><button class="mini-btn" data-view="${o.id}">${lang === "ar" ? "عرض التفاصيل" : "View details"}</button></div>
       </div>`;
@@ -5571,7 +5571,7 @@
   // 📲 إرسال طريقة الدفع للعميل: صورة باركود BenefitPay تُنسخ (لصق ← إرسال في واتساب) + نص بالمبلغ والرقم والآيبان
   async function sendPayInfo(cust, amount, orderNo) {
     const b = bpCfg(); if (!cust || !cust.phone || (!b.number && !b.iban && !b.qr)) return;
-    const L = lang === "en" ? "en" : "ar";
+    const L = lang !== "ar" ? "en" : "ar";
     const text = L === "en" ? `Hi ${cust.name} 🌸\nAmount due: ${money(amount)}${orderNo ? ` (order #${orderNo})` : ""}\n${bpLine("en", orderNo)}${b.qr ? "\n📷 Or scan the BenefitPay QR code (image attached)" : ""}\n\nThank you 💙\n${SIGN.en}`
       : `هلا ${cust.name} 🌸\nالمبلغ المطلوب: ${money(amount)}${orderNo ? ` (طلب #${orderNo})` : ""}\n${bpLine("ar", orderNo)}${b.qr ? "\n📷 أو امسح باركود BenefitPay (الصورة مرفقة)" : ""}\n\nشكراً لك 💙\n${SIGN.ar}`;
     let copied = false;
@@ -5583,7 +5583,7 @@
     }
     openWhatsApp(cust.phone, text);
     logActivity(`💳 إرسال طريقة الدفع BenefitPay — ${cust.name} — ${money(amount)}${orderNo ? ` — طلب #${orderNo}` : ""}`);
-    if (copied) toast(lang === "en" ? "📋 QR image copied — in WhatsApp: press and hold → Paste → Send" : "📋 نُسخت صورة الباركود — في واتساب: اضغط مطوّلاً ← «لصق» ← إرسال");
+    if (copied) toast(lang !== "ar" ? "📋 QR image copied — in WhatsApp: press and hold → Paste → Send" : "📋 نُسخت صورة الباركود — في واتساب: اضغط مطوّلاً ← «لصق» ← إرسال");
   }
   // وصف حالة الدفع للعرض: الطلب الجاهز بدون دفع = "يُدفع عند الاستلام"
   // المتبقي على الطلب الآن (بعد أي سداد لاحق) — المصدر الوحيد لكل الشاشات والإيصالات
@@ -5595,7 +5595,7 @@
     return cust ? round3(FIN.allocateDebts([cust], orders, ledger)[order.id] || 0) : 0;
   }
   function orderPayLabel(order) {
-    if (!order.paymentConfirmed && order.status !== "cancelled") return order.payLater ? (lang === "en" ? "⏳ Pay on pickup" : "⏳ يُدفع عند الاستلام") : (lang === "en" ? "Not paid yet" : "لم يُدفع بعد");
+    if (!order.paymentConfirmed && order.status !== "cancelled") return order.payLater ? (lang !== "ar" ? "⏳ Pay on pickup" : "⏳ يُدفع عند الاستلام") : (lang !== "ar" ? "Not paid yet" : "لم يُدفع بعد");
     return paymentLabel(order.payment.method) + (order.payment.ref ? ` · ${order.payment.ref}` : "");
   }
   // يتحقق من مدخلات الدفع ويسجّلها على الطلب ثم يستدعي onDone(now).
@@ -5766,16 +5766,16 @@
     order.payment = { ...p, subtotal, extrasTotal, urgentFee, discount, vatPercent, vat, total, paid: 0, balanceUse: 0, outstanding: total };
   }
   function openEditOrderForm(order) {
-    if (order.status !== "received" || order.paymentConfirmed) { toast(lang === "en" ? "Only unpaid received orders can be edited" : "يمكن تعديل الطلب فقط قبل تأكيد الدفع"); return; }
+    if (order.status !== "received" || order.paymentConfirmed) { toast(lang !== "ar" ? "Only unpaid received orders can be edited" : "يمكن تعديل الطلب فقط قبل تأكيد الدفع"); return; }
     if (!can("create_order")) { denied(); return; }
     const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return iso; return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + "T" + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     const fields = order.items.map((it, i) => ({ id: "q" + i, label: `${it.urgent ? "⚡ " : ""}${clothingName(it.clothingId)} — ${serviceName(it.serviceId)}${it.fromPackageId ? " (باقة)" : ` (${money(it.unit)})`}`, type: "number", step: "1", value: it.qty, min: 0 }));
     // إضافة أصناف جديدة للطلب (حتى 3 في كل تعديل): الصنف + الخدمة بسعر القائمة الحالي، والكمية
-    const addOpts = [{ value: "", label: lang === "en" ? "— Add an item (optional) —" : "— إضافة صنف (اختياري) —" }];
+    const addOpts = [{ value: "", label: lang !== "ar" ? "— Add an item (optional) —" : "— إضافة صنف (اختياري) —" }];
     SERVICES_DEFAULT.forEach((sv) => activeGarments().forEach((g) => { const pr = offerPrice(g.id, sv.id); if (pr > 0) addOpts.push({ value: `${g.id}|${sv.id}`, label: `${clothingName(g.id)} (${money(pr)})`, group: serviceName(sv.id) }); }));
     for (let k = 0; k < 3; k++) fields.push(
-      { id: "add" + k, label: `＋ ${lang === "en" ? "New item" : "صنف جديد"} ${k + 1}`, type: "select", value: "", options: addOpts },
-      { id: "addq" + k, label: lang === "en" ? "Quantity" : "الكمية", type: "number", step: "1", value: 1, min: 1 });
+      { id: "add" + k, label: `＋ ${lang !== "ar" ? "New item" : "صنف جديد"} ${k + 1}`, type: "select", value: "", options: addOpts },
+      { id: "addq" + k, label: lang !== "ar" ? "Quantity" : "الكمية", type: "number", step: "1", value: 1, min: 1 });
     fields.push(
       { id: "priority", label: t("th_priority"), type: "select", value: order.priority, options: [{ value: "normal", label: t("opt_normal") }, { value: "urgent", label: t("opt_urgent") }] },
       { id: "expected", label: "موعد التسليم المتوقع", type: "datetime-local", value: toLocalInput(order.expectedDelivery) },
@@ -5836,7 +5836,7 @@
           persistAll();
           renderOrderDialog();
           renderOrdersPage();
-          toast(lang === "en" ? "Order updated" : "تم تعديل الطلب");
+          toast(lang !== "ar" ? "Order updated" : "تم تعديل الطلب");
         };
         if (reduces) { setTimeout(() => requireOverride("edit_order", `تقليل قطع/قيمة الطلب #${order.number}`, apply), 80); return; }
         apply(null, false);
@@ -5878,7 +5878,7 @@
     const base = new Date((order.statusHistory && order.statusHistory[0] && order.statusHistory[0].at) || order.createdAt || Date.now()).getTime();
     const at = (h) => fmtDT(new Date(base + h * 3600e3).toISOString());
     const n = (list) => list.reduce((a, it) => a + it.qty, 0);
-    return `<div class="details-line" style="background:var(--warning-soft,#fff6e0);border-radius:8px;padding:6px 8px"><span>⚡ ${n(u)} ${lang === "en" ? "urgent — ready by" : "قطعة مستعجلة — جاهزة قبل"} <b>${at(settings.urgentHours)}</b> · ${n(order.items.filter((it) => !it.urgent))} ${lang === "en" ? "normal — by" : "عادية — قبل"} <b>${at(settings.normalHours)}</b></span></div>`;
+    return `<div class="details-line" style="background:var(--warning-soft,#fff6e0);border-radius:8px;padding:6px 8px"><span>⚡ ${n(u)} ${lang !== "ar" ? "urgent — ready by" : "قطعة مستعجلة — جاهزة قبل"} <b>${at(settings.urgentHours)}</b> · ${n(order.items.filter((it) => !it.urgent))} ${lang !== "ar" ? "normal — by" : "عادية — قبل"} <b>${at(settings.normalHours)}</b></span></div>`;
   }
   function renderOrderDialog() {
     const order = orders.find((o) => o.id === currentOrderDialogId);
@@ -5893,13 +5893,13 @@
         <button class="icon-btn" id="closeOrderDialog">✕</button>
       </div>
       ${flowStepsHtml(order)}
-      ${order.prevNumber && order.prevNumber !== order.number ? `<div class="inv-muted" style="padding:0 20px">${lang === "en" ? "Previous number (on older receipts)" : "الرقم السابق (في الإيصالات القديمة)"}: <b>#${esc(order.prevNumber)}</b></div>` : ""}
-      ${dupNumber(order) ? `<div class="cloud-warn">⚠ ${lang === "en" ? "Another order has the same number." : "يوجد طلب آخر بنفس الرقم."} ${can("create_order") ? `<button class="mini-btn" id="renumberOrderBtn" type="button">🔢 ${lang === "en" ? "Give this order a new number" : "إعطاء هذا الطلب رقماً جديداً"}</button>` : ""}</div>` : ""}
+      ${order.prevNumber && order.prevNumber !== order.number ? `<div class="inv-muted" style="padding:0 20px">${lang !== "ar" ? "Previous number (on older receipts)" : "الرقم السابق (في الإيصالات القديمة)"}: <b>#${esc(order.prevNumber)}</b></div>` : ""}
+      ${dupNumber(order) ? `<div class="cloud-warn">⚠ ${lang !== "ar" ? "Another order has the same number." : "يوجد طلب آخر بنفس الرقم."} ${can("create_order") ? `<button class="mini-btn" id="renumberOrderBtn" type="button">🔢 ${lang !== "ar" ? "Give this order a new number" : "إعطاء هذا الطلب رقماً جديداً"}</button>` : ""}</div>` : ""}
       <div class="order-details-grid">
         <div class="details-box">
           <h4>${t("dlg_items")}</h4>
           ${urgentSplitNote(order)}
-          ${order.items.map((it) => `<div class="details-line"><span>${it.urgent || (order.priority === "urgent" && !order.items.some((x) => x.urgent === true)) ? "⚡ " : ""}${clothingName(it.clothingId)} — ${serviceName(it.serviceId)} × ${it.qty}</span><strong>${it.fromPackageId ? `${money(pkgLineValue(it))} <small style="color:var(--success)">🎟 ${lang === "en" ? "package" : "من الباقة"}</small>` : money(it.total)}</strong></div>`).join("")}
+          ${order.items.map((it) => `<div class="details-line"><span>${it.urgent || (order.priority === "urgent" && !order.items.some((x) => x.urgent === true)) ? "⚡ " : ""}${clothingName(it.clothingId)} — ${serviceName(it.serviceId)} × ${it.qty}</span><strong>${it.fromPackageId ? `${money(pkgLineValue(it))} <small style="color:var(--success)">🎟 ${lang !== "ar" ? "package" : "من الباقة"}</small>` : money(it.total)}</strong></div>`).join("")}
           ${(order.extras || []).map((l) => `<div class="details-line"><span>➕ ${esc(extraLabel(l))}${l.per === "piece" ? ` × ${l.qty}` : ""}</span><strong>${extraVal(l)}</strong></div>`).join("")}${order.delivery ? `<div class="details-line"><span>🚚 ${esc(dlvStatusText(order))}</span><strong>${esc(order.delivery.address || "—")}</strong></div>` : ""}
         </div>
         <div class="details-box">
@@ -5908,7 +5908,7 @@
           ${(() => {
             const ps = pkgSummary(order.items);
             if (!ps.n) return "";
-            const en = lang === "en";
+            const en = lang !== "ar";
             return `<div class="details-line"><span>🎟 ${en ? "Package items at regular prices" : "قيمة قطع الباقة بالسعر العادي"}</span><strong>${money(ps.value)}</strong></div>
             <div class="details-line"><span>${en ? "Covered by the package" : "مغطاة من الباقة"} (${ps.pieces} ${en ? "pcs" : "قطعة"})</span><strong style="color:var(--success)">−${money(ps.value)}</strong></div>
             <div class="details-line"><span class="inv-muted">${en ? "Worth at package price (prepaid)" : "قيمتها بسعر الباقة (مدفوعة مسبقاً)"}</span><span>${money(ps.cost)}</span></div>
@@ -5921,11 +5921,11 @@
             const paidNow = order.status === "cancelled" || !order.paymentConfirmed ? Number(order.payment.paid) || 0 : round3(order.payment.total - owedNow);
             const later = order.paymentConfirmed && order.status !== "cancelled" ? round3(paidNow - (order.payment.method === "balance" ? order.payment.total : Number(order.payment.paid) || 0)) : 0;
             return `<div class="details-line"><span>${t("dlg_paid")}</span><strong>${money(paidNow)}</strong></div>
-            ${later > 0 ? `<div class="details-line"><span class="inv-muted">${lang === "en" ? "of which paid later" : "منها سداد لاحق"}</span><span>${money(later)}</span></div>` : ""}
-            ${owedNow > 0 && cust && (bpCfg().number || bpCfg().iban || bpCfg().qr) ? `<div class="details-line"><span></span><button type="button" class="mini-btn" id="orderPayInfoBtn">💳 ${lang === "en" ? "Send BenefitPay details" : "إرسال طريقة الدفع"}</button></div>` : ""}
-            <div class="details-line"><span>${t("dlg_remaining")}</span><strong style="color:${owedNow > 0 ? "var(--danger)" : "var(--success)"}">${owedNow > 0 ? money(owedNow) : order.debtRecorded && order.status !== "cancelled" ? (lang === "en" ? "Settled ✓" : "مسدَّد ✓") : money(0)}</strong></div>`;
+            ${later > 0 ? `<div class="details-line"><span class="inv-muted">${lang !== "ar" ? "of which paid later" : "منها سداد لاحق"}</span><span>${money(later)}</span></div>` : ""}
+            ${owedNow > 0 && cust && (bpCfg().number || bpCfg().iban || bpCfg().qr) ? `<div class="details-line"><span></span><button type="button" class="mini-btn" id="orderPayInfoBtn">💳 ${lang !== "ar" ? "Send BenefitPay details" : "إرسال طريقة الدفع"}</button></div>` : ""}
+            <div class="details-line"><span>${t("dlg_remaining")}</span><strong style="color:${owedNow > 0 ? "var(--danger)" : "var(--success)"}">${owedNow > 0 ? money(owedNow) : order.debtRecorded && order.status !== "cancelled" ? (lang !== "ar" ? "Settled ✓" : "مسدَّد ✓") : money(0)}</strong></div>`;
           })()}
-          ${order.refund ? `<div class="details-line"><span>${lang === "en" ? "Refunded" : "المبلغ المُرجَع"}</span><strong>${money(order.refund.amount)} — ${order.refund.mode === "balance" ? (lang === "en" ? "to balance" : "للرصيد") : paymentLabel(order.refund.method)}</strong></div>` : ""}
+          ${order.refund ? `<div class="details-line"><span>${lang !== "ar" ? "Refunded" : "المبلغ المُرجَع"}</span><strong>${money(order.refund.amount)} — ${order.refund.mode === "balance" ? (lang !== "ar" ? "to balance" : "للرصيد") : paymentLabel(order.refund.method)}</strong></div>` : ""}
         </div>
         <div class="details-box full-span" style="grid-column:1/-1">
           <h4>${t("dlg_status")}</h4>
@@ -5936,15 +5936,15 @@
       </div>
       <div class="details-actions">
         ${next ? `<button class="primary-btn" id="advanceStatusBtn">${lang === "ar" ? (next === "ready" ? "✓ تجهيز الطلب (الدفع الآن أو لاحقاً)" : next === "delivered" ? (order.paymentConfirmed ? "📦 تسليم الطلب للعميل" : "💳📦 تحصيل المبلغ وتسليم الطلب") : t("dlg_advance_to", statusLabel(next))) : t("dlg_advance_to", statusLabel(next))}</button>` : ""}
-        ${orderOwedNow(order) > 0 && order.paymentConfirmed && cust && can("balance_tx") ? `<button class="primary-btn" id="payOrderRemainingBtn">💵 ${lang === "en" ? `Collect remaining (${money(orderOwedNow(order))})` : `تحصيل المتبقي على الطلب (${money(orderOwedNow(order))})`}</button>` : ""}
-        ${order.status === "received" && !order.paymentConfirmed && can("create_order") ? `<button class="secondary-btn" id="editOrderBtn">✏️ ${lang === "en" ? "Edit order" : "تعديل الطلب"}</button>` : ""}
+        ${orderOwedNow(order) > 0 && order.paymentConfirmed && cust && can("balance_tx") ? `<button class="primary-btn" id="payOrderRemainingBtn">💵 ${lang !== "ar" ? `Collect remaining (${money(orderOwedNow(order))})` : `تحصيل المتبقي على الطلب (${money(orderOwedNow(order))})`}</button>` : ""}
+        ${order.status === "received" && !order.paymentConfirmed && can("create_order") ? `<button class="secondary-btn" id="editOrderBtn">✏️ ${lang !== "ar" ? "Edit order" : "تعديل الطلب"}</button>` : ""}
         ${order.status !== "cancelled" && order.status !== "delivered" ? `<button class="secondary-btn" id="cancelOrderBtn">${t("dlg_cancel_order")}</button>` : ""}
         ${can("cancel_order") && order.status === "delivered" && order.deliveredAt && (Date.now() - new Date(order.deliveredAt).getTime() <= 24 * 3600 * 1000) ? `<button class="secondary-btn" id="revertDeliveryBtn">↩ إرجاع من التسليم (خلال 24 ساعة)</button>` : ""}
         <button class="whatsapp-btn" id="dialogWhatsappBtn">${t("dlg_send_whatsapp")}</button>
-        <button class="whatsapp-btn" id="dialogReceiptPdfBtn">📄 ${lang === "en" ? "PDF receipt (WhatsApp)" : "إيصال PDF (واتساب)"}</button>
-        <button class="secondary-btn" id="dialogReceiptImgBtn">🖼 ${lang === "en" ? "Receipt image" : "صورة الإيصال"}</button>
-        ${cust && receiptLinksOn() && order.status !== "cancelled" ? `<button class="whatsapp-btn" id="dialogReceiptLinkBtn">🔗 ${lang === "en" ? "Receipt link on WhatsApp" : "رابط الإيصال على واتساب"}</button>` : ""}
-        ${cust ? `<button class="whatsapp-btn" id="dialogReceiptWaBtn">🧾 ${lang === "en" ? "Text receipt on WhatsApp" : "إيصال نصي على واتساب"}</button>` : ""}
+        <button class="whatsapp-btn" id="dialogReceiptPdfBtn">📄 ${lang !== "ar" ? "PDF receipt (WhatsApp)" : "إيصال PDF (واتساب)"}</button>
+        <button class="secondary-btn" id="dialogReceiptImgBtn">🖼 ${lang !== "ar" ? "Receipt image" : "صورة الإيصال"}</button>
+        ${cust && receiptLinksOn() && order.status !== "cancelled" ? `<button class="whatsapp-btn" id="dialogReceiptLinkBtn">🔗 ${lang !== "ar" ? "Receipt link on WhatsApp" : "رابط الإيصال على واتساب"}</button>` : ""}
+        ${cust ? `<button class="whatsapp-btn" id="dialogReceiptWaBtn">🧾 ${lang !== "ar" ? "Text receipt on WhatsApp" : "إيصال نصي على واتساب"}</button>` : ""}
         <button class="ghost-btn" id="dialogPrintBtn">${t("dlg_print")}</button>
       </div>
       <div class="modal-actions"><button class="ghost-btn" id="closeOrderDialog2">${t("dlg_close")}</button></div>
@@ -6165,24 +6165,24 @@
     if (sumBox) {
       const owing = shown.filter((c) => info.get(c.id).d.owed > 0);
       sumBox.hidden = !owing.length;
-      sumBox.innerHTML = owing.length ? `💰 ${owing.length} ${lang === "en" ? "customers owe" : "عميل عليهم مبالغ"} — ${lang === "en" ? "total" : "الإجمالي"} <b>${money(owing.reduce((a, c) => a + info.get(c.id).d.owed, 0))}</b>${owing.some((c) => info.get(c.id).d.sinceDays > 30) ? ` — <span style="color:var(--danger)">${owing.filter((c) => info.get(c.id).d.sinceDays > 30).length} ${lang === "en" ? "over 30 days" : "أكثر من 30 يوماً"}</span>` : ""}` : "";
+      sumBox.innerHTML = owing.length ? `💰 ${owing.length} ${lang !== "ar" ? "customers owe" : "عميل عليهم مبالغ"} — ${lang !== "ar" ? "total" : "الإجمالي"} <b>${money(owing.reduce((a, c) => a + info.get(c.id).d.owed, 0))}</b>${owing.some((c) => info.get(c.id).d.sinceDays > 30) ? ` — <span style="color:var(--danger)">${owing.filter((c) => info.get(c.id).d.sinceDays > 30).length} ${lang !== "ar" ? "over 30 days" : "أكثر من 30 يوماً"}</span>` : ""}` : "";
     }
-    if (shown.length === 0) { body.innerHTML = `<tr><td colspan="9" class="empty-state compact">${filter === "owes" && !cq ? (lang === "en" ? "No customer owes the shop money ✓" : "لا يوجد عميل عليه مبالغ ✓") : lang === "en" ? "No matching customers" : "لا يوجد عميل مطابق"}</td></tr>`; return; }
-    const ago = (n) => (n === null ? "" : n === 0 ? (lang === "en" ? "today" : "اليوم") : lang === "en" ? `${n} day${n === 1 ? "" : "s"} ago` : `منذ ${n} يوم`);
+    if (shown.length === 0) { body.innerHTML = `<tr><td colspan="9" class="empty-state compact">${filter === "owes" && !cq ? (lang !== "ar" ? "No customer owes the shop money ✓" : "لا يوجد عميل عليه مبالغ ✓") : lang !== "ar" ? "No matching customers" : "لا يوجد عميل مطابق"}</td></tr>`; return; }
+    const ago = (n) => (n === null ? "" : n === 0 ? (lang !== "ar" ? "today" : "اليوم") : lang !== "ar" ? `${n} day${n === 1 ? "" : "s"} ago` : `منذ ${n} يوم`);
     const ageColor = (n) => (n > 30 ? "var(--danger)" : n > 14 ? "var(--warning,#b8860b)" : "inherit");
     body.innerHTML = shown.map((c) => {
       const custOrders = orders.filter((o) => o.customerId === c.id);
       const { cs, d } = info.get(c.id);
-      const lastPayCell = d.lastPay ? `${fmtDT(d.lastPay).split(/[،,]/)[0]}<div class="pos-cart-row-sub" style="color:${d.owed > 0 ? ageColor(d.lastPayDays) : "inherit"}">${ago(d.lastPayDays)}</div>` : d.owed > 0 ? `<span style="color:var(--danger)">${lang === "en" ? "never paid" : "لم يدفع بعد"}</span>` : "—";
-      const sinceCell = d.owed > 0 && d.since ? `<b style="color:${ageColor(d.sinceDays)}">${d.sinceDays} ${lang === "en" ? "days" : "يوم"}</b><div class="pos-cart-row-sub">${fmtDT(d.since).split(/[،,]/)[0]}</div>` : "—";
+      const lastPayCell = d.lastPay ? `${fmtDT(d.lastPay).split(/[،,]/)[0]}<div class="pos-cart-row-sub" style="color:${d.owed > 0 ? ageColor(d.lastPayDays) : "inherit"}">${ago(d.lastPayDays)}</div>` : d.owed > 0 ? `<span style="color:var(--danger)">${lang !== "ar" ? "never paid" : "لم يدفع بعد"}</span>` : "—";
+      const sinceCell = d.owed > 0 && d.since ? `<b style="color:${ageColor(d.sinceDays)}">${d.sinceDays} ${lang !== "ar" ? "days" : "يوم"}</b><div class="pos-cart-row-sub">${fmtDT(d.since).split(/[،,]/)[0]}</div>` : "—";
       const last = custOrders[0];
       const activePkgs = activePackagesForCustomer(c.id);
       const pkgNote = activePkgs.length ? `<div class="pos-cart-row-sub">${activePkgs.map((p) => `${esc(p.name)}: ${p.remainingPieces}/${p.totalPieces}`).join(" · ")}</div>` : "";
       return `<tr>
         <td><button type="button" class="link-btn cust-open" data-profile="${c.id}"><strong>${esc(c.name)}</strong></button>${pkgNote}</td><td dir="ltr">${esc(fmtPhone(c.phone))}</td><td>${esc(c.area) || "—"}</td>
-        <td>${cs.totalOwed > 0 ? `<span class="cust-chip debt">${lang === "en" ? "Owes" : "عليه"} ${money(cs.totalOwed)}</span>` : cs.prepaid > 0 ? `<span class="cust-chip credit">${lang === "en" ? "Credit" : "رصيد"} ${money(cs.prepaid)}</span>` : money(0)}</td><td>${lastPayCell}</td><td>${sinceCell}</td><td>${custOrders.length}</td><td>${last ? fmtDT(last.createdAt) : "—"}</td>
+        <td>${cs.totalOwed > 0 ? `<span class="cust-chip debt">${lang !== "ar" ? "Owes" : "عليه"} ${money(cs.totalOwed)}</span>` : cs.prepaid > 0 ? `<span class="cust-chip credit">${lang !== "ar" ? "Credit" : "رصيد"} ${money(cs.prepaid)}</span>` : money(0)}</td><td>${lastPayCell}</td><td>${sinceCell}</td><td>${custOrders.length}</td><td>${last ? fmtDT(last.createdAt) : "—"}</td>
         <td class="row-actions">
-          <button class="mini-btn" data-profile="${c.id}">📋 ${lang === "en" ? "File" : "ملف العميل"}</button>
+          <button class="mini-btn" data-profile="${c.id}">📋 ${lang !== "ar" ? "File" : "ملف العميل"}</button>
           <button class="mini-btn" data-order-for="${c.id}">${t("nav_neworder")}</button>
           <button class="mini-btn" data-sell-package="${c.id}">＋ باقة</button>
           ${can("edit_customer") ? `<button class="mini-btn" data-edit-customer="${c.id}">${t("btn_edit")}</button>` : ""}
@@ -6240,7 +6240,7 @@
   function renderCustomerProfile() {
     const c = customers.find((x) => x.id === profileCustomerId);
     if (!c) { if (customerProfileDialog.open) customerProfileDialog.close(); return; }
-    const en = lang === "en";
+    const en = lang !== "ar";
     const cs = FIN.customerSummary(c, orders, ledger);
     const L = en
       ? { orders: "Orders", spent: "Total purchases", paid: "Total paid", owed: "Owed now", debt: "Credit debt", due: "Pay on pickup", prog: "In progress", prepaid: "Prepaid",
@@ -6488,7 +6488,7 @@
       thanks: "ہمارے ساتھ لین دین کا شکریہ", debtor_note: "⚠ کسٹمر پر رقم واجب ہے", shop_default: "997 لانڈری"
     }
   };
-  const BX = (k, ...a) => { const d = BT[lang] || BT.ar; let s = d[k]; if (s === undefined) s = BT.ar[k]; if (s === undefined) return k; return typeof s === "function" ? s(...a) : s; };
+  const BX = (k, ...a) => { const d = BT[lang] || (lang === "ur" ? BT.en : BT.ar); let s = d[k]; if (s === undefined) s = BT.ar[k]; if (s === undefined) return k; return typeof s === "function" ? s(...a) : s; };
   const bv = { tab: "customers", q: "", filter: "all", lt: "all", lq: "", from: "", to: "", stmt: null };
   const TX_META = {
     credit: { k: "tx_credit", manual: true }, cash_refund: { k: "tx_refund", manual: true }, debit: { k: "tx_debit", manual: true }, adjustment: { k: "tx_adjust", manual: true },
@@ -6585,10 +6585,10 @@
     if (bv.stmt) { root.innerHTML = balStatementHtml(customers.find((c) => c.id === bv.stmt)); return; }
     const tabs = ["customers", "ledger", "debtors"].map((k) => `<button type="button" class="cloth-chip ${bv.tab === k ? "active" : ""}" data-bact="tab" data-id="${k}">${BX("tab_" + k)}${k === "debtors" && customers.some((c) => c.balance < 0) ? ` (${customers.filter((c) => c.balance < 0).length})` : ""}</button>`).join("");
     const mm = can("balance_adjust") ? balanceMismatches() : [];
-    const review = mm.length ? `<div class="cloud-warn" style="margin-bottom:12px"><b>⚠ ${mm.length} ${lang === "en" ? "customer balance(s) differ from their transaction history (older data). Choose for each:" : "عميل رصيده لا يطابق سجل حركاته (بيانات قديمة). اختر لكل واحد:"}</b>
-      ${mm.map((x) => `<div class="cloud-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0"><b>${esc(x.c.name)}</b> — ${lang === "en" ? "balance" : "الرصيد"} ${money(x.c.balance)} · ${lang === "en" ? "history" : "السجل"} ${money(x.ledgerSum)} · ${lang === "en" ? "difference" : "الفرق"} ${money(x.diff)}
-        <button class="mini-btn" type="button" data-recon="ledger" data-id="${x.c.id}">${lang === "en" ? "Use history" : "اعتماد السجل"} (${money(x.ledgerSum)})</button>
-        <button class="mini-btn" type="button" data-recon="keep" data-id="${x.c.id}">${lang === "en" ? "Keep balance (difference = opening balance)" : "الإبقاء على الرصيد (الفرق = رصيد افتتاحي)"}</button></div>`).join("")}</div>` : "";
+    const review = mm.length ? `<div class="cloud-warn" style="margin-bottom:12px"><b>⚠ ${mm.length} ${lang !== "ar" ? "customer balance(s) differ from their transaction history (older data). Choose for each:" : "عميل رصيده لا يطابق سجل حركاته (بيانات قديمة). اختر لكل واحد:"}</b>
+      ${mm.map((x) => `<div class="cloud-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0"><b>${esc(x.c.name)}</b> — ${lang !== "ar" ? "balance" : "الرصيد"} ${money(x.c.balance)} · ${lang !== "ar" ? "history" : "السجل"} ${money(x.ledgerSum)} · ${lang !== "ar" ? "difference" : "الفرق"} ${money(x.diff)}
+        <button class="mini-btn" type="button" data-recon="ledger" data-id="${x.c.id}">${lang !== "ar" ? "Use history" : "اعتماد السجل"} (${money(x.ledgerSum)})</button>
+        <button class="mini-btn" type="button" data-recon="keep" data-id="${x.c.id}">${lang !== "ar" ? "Keep balance (difference = opening balance)" : "الإبقاء على الرصيد (الفرق = رصيد افتتاحي)"}</button></div>`).join("")}</div>` : "";
     root.innerHTML = `${review}${balMetricsHtml()}<div class="chip-grid" style="margin-top:16px">${tabs}</div>${bv.tab === "customers" ? balCustomersHtml() : bv.tab === "ledger" ? balLedgerHtml() : balDebtorsHtml()}`;
   }
   document.addEventListener("click", (ev) => {
@@ -6598,7 +6598,7 @@
     const x = balanceMismatches().find((m) => m.c.id === b.dataset.id); if (!x) return;
     if (b.dataset.recon === "ledger") { x.c.openingBalance = 0; x.c.balance = x.ledgerSum; logActivity(`مراجعة رصيد ${x.c.name}: اعتماد سجل الحركات ${money(x.ledgerSum)} (كان ${money(x.diff + x.ledgerSum)})`); }
     else { x.c.openingBalance = x.diff; logActivity(`مراجعة رصيد ${x.c.name}: الإبقاء على ${money(x.c.balance)} — رصيد افتتاحي ${money(x.diff)}`); }
-    persistAll(); renderBalancesPage(); toast(lang === "en" ? "Saved" : "تم الحفظ");
+    persistAll(); renderBalancesPage(); toast(lang !== "ar" ? "Saved" : "تم الحفظ");
   });
   function renderLedger() { if (document.getElementById("page-balances").classList.contains("active")) renderBalancesPage(); }
 
@@ -6615,8 +6615,8 @@
     const forOrder = opts.orderId ? orders.find((o) => o.id === opts.orderId && o.customerId === cust.id) : null;
     let dupWarned = "";
     window.openQuickForm({
-      title: forOrder ? (lang === "en" ? `💵 Payment for order #${forOrder.number}` : `💵 سداد على الطلب #${forOrder.number}`) : BX("t_op"),
-      sub: `${cust.name} — ${BX("current_balance")}: ${money(cust.balance)}${forOrder ? ` — ${lang === "en" ? "remaining on this order" : "المتبقي على الطلب"}: ${money(opts.amount || 0)}` : ""}`,
+      title: forOrder ? (lang !== "ar" ? `💵 Payment for order #${forOrder.number}` : `💵 سداد على الطلب #${forOrder.number}`) : BX("t_op"),
+      sub: `${cust.name} — ${BX("current_balance")}: ${money(cust.balance)}${forOrder ? ` — ${lang !== "ar" ? "remaining on this order" : "المتبقي على الطلب"}: ${money(opts.amount || 0)}` : ""}`,
       fields: [
         { id: "customerId", label: BX("f_customer"), type: "select", value: cust.id, options: customers.map((c) => ({ value: c.id, label: `${c.name} — ${c.phone || ""} (${money(c.balance)})` })) },
         { id: "type", label: BX("f_type"), type: "select", value: type, options: [["credit", "op_credit"], ["cash_refund", "op_refund"], ["debit", "op_debit"], ["adj_plus", "op_adj_plus"], ["adj_minus", "op_adj_minus"]].filter(([v]) => allowedTypes.includes(v)).map(([v, l]) => ({ value: v, label: BX(l) })) },
@@ -6642,7 +6642,7 @@
           if (same && dupWarned !== key) {
             dupWarned = key;
             const who = (emps().find((e) => e.id === same.byId) || {}).name || "";
-            toast(lang === "en" ? `⚠ ${money(amountRaw)} was already recorded for ${c.name} at ${fmtDT(same.at)}${who ? " by " + who : ""}. Press again only if this is a second, separate payment.` : `⚠ سُجّلت دفعة ${money(amountRaw)} لـ${c.name} في ${fmtDT(same.at)}${who ? " بواسطة " + who : ""}. اضغط مرة أخرى فقط إن كانت دفعة ثانية مستقلة.`);
+            toast(lang !== "ar" ? `⚠ ${money(amountRaw)} was already recorded for ${c.name} at ${fmtDT(same.at)}${who ? " by " + who : ""}. Press again only if this is a second, separate payment.` : `⚠ سُجّلت دفعة ${money(amountRaw)} لـ${c.name} في ${fmtDT(same.at)}${who ? " بواسطة " + who : ""}. اضغط مرة أخرى فقط إن كانت دفعة ثانية مستقلة.`);
             return false;
           }
         }
@@ -6738,7 +6738,7 @@
      صافي الربح، المقارنة بالشهر السابق، الذمم، وحالة الإغلاقات — للعرض والطباعة */
   let reportMonthKey = null;
   function monthlyReportHtml(mk) {
-    const en = lang === "en";
+    const en = lang !== "ar";
     const mb = FIN.monthBounds(mk + "-01");
     const prevKey = FIN.monthBounds(FIN.addDays(mb.from, -1)).key;
     const pb = FIN.monthBounds(prevKey + "-01");
@@ -6837,7 +6837,7 @@
       late: rows.filter((r) => r.s.owed > 0 && r.s.overdueDays > cfg.lateDays) };
   }
   function monthCustomersHtml(mk, s, p) {
-    const en = lang === "en", d = monthCustomerData(mk), E2 = (ar, e) => (en ? e : ar);
+    const en = lang !== "ar", d = monthCustomerData(mk), E2 = (ar, e) => (en ? e : ar);
     const top = d.active.slice().sort((a, b) => b.total - a.total).slice(0, 15);
     const avg = d.active.length ? round3(d.active.reduce((a, r) => a + r.total, 0) / d.active.length) : 0;
     const retPct = d.active.length ? Math.round((d.returning / d.active.length) * 100) : 0;
@@ -6933,8 +6933,8 @@
     if (dateRow) dateRow.style.display = activeReportType === "monthly" ? "none" : "";
     if (activeReportType === "monthly") {
       if (!reportMonthKey) reportMonthKey = FIN.todayStr().slice(0, 7);
-      content.innerHTML = `<div class="panel"><div class="panel-header"><div><h3>${lang === "en" ? "Monthly report" : "التقرير الشهري"}</h3><p>${lang === "en" ? "Revenue, collections, expenses, salaries, government fees and profit" : "الإيرادات والتحصيل والمصروفات والرواتب والجهات الحكومية وصافي الربح"}</p></div>
-        <div class="row-actions"><input type="month" id="monthlyReportMonth" value="${reportMonthKey}" class="inv-search" style="width:auto;margin:0"><button class="primary-btn" type="button" id="monthlyReportPrint">🖨 ${lang === "en" ? "Print / PDF" : "طباعة / PDF"}</button><button class="secondary-btn" type="button" id="monthlyReportCsv">⬇ ${lang === "en" ? "Customers (Excel)" : "العملاء (Excel)"}</button><button class="whatsapp-btn" type="button" id="monthlyReportWa">📲 ${lang === "en" ? "Summary on WhatsApp" : "الملخص على واتساب"}</button></div></div>
+      content.innerHTML = `<div class="panel"><div class="panel-header"><div><h3>${lang !== "ar" ? "Monthly report" : "التقرير الشهري"}</h3><p>${lang !== "ar" ? "Revenue, collections, expenses, salaries, government fees and profit" : "الإيرادات والتحصيل والمصروفات والرواتب والجهات الحكومية وصافي الربح"}</p></div>
+        <div class="row-actions"><input type="month" id="monthlyReportMonth" value="${reportMonthKey}" class="inv-search" style="width:auto;margin:0"><button class="primary-btn" type="button" id="monthlyReportPrint">🖨 ${lang !== "ar" ? "Print / PDF" : "طباعة / PDF"}</button><button class="secondary-btn" type="button" id="monthlyReportCsv">⬇ ${lang !== "ar" ? "Customers (Excel)" : "العملاء (Excel)"}</button><button class="whatsapp-btn" type="button" id="monthlyReportWa">📲 ${lang !== "ar" ? "Summary on WhatsApp" : "الملخص على واتساب"}</button></div></div>
         ${monthlyReportHtml(reportMonthKey)}</div>`;
       document.getElementById("monthlyReportMonth").addEventListener("change", (e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { reportMonthKey = e.target.value; renderReportsPage(); } });
       document.getElementById("monthlyReportPrint").addEventListener("click", () => printMonthlyReport(reportMonthKey));
@@ -6951,14 +6951,14 @@
     // 💳 مطابقة BenefitPay: كل دفعة بـ Benefit في الفترة مع رقم العملية — للمقارنة مع كشف تطبيق BenefitPay
     const bpRows = [
       ...orders.filter((o) => o.status !== "cancelled" && o.payment && o.payment.method === "benefitpay" && o.paymentConfirmed && FIN.inRange(FIN.orderPaidAt(o), fromInput, toInput))
-        .map((o) => ({ at: FIN.orderPaidAt(o), who: (customers.find((c) => c.id === o.customerId) || {}).name || "—", what: `${lang === "en" ? "Order" : "طلب"} #${o.number}`, amount: round3(o.payment.paid), ref: o.payment.ref || "" })),
+        .map((o) => ({ at: FIN.orderPaidAt(o), who: (customers.find((c) => c.id === o.customerId) || {}).name || "—", what: `${lang !== "ar" ? "Order" : "طلب"} #${o.number}`, amount: round3(o.payment.paid), ref: o.payment.ref || "" })),
       ...ledger.filter((t) => t.method === "benefitpay" && !t.orderId && !t.reversedBy && FIN.inRange(t.at, fromInput, toInput) && (t.type === "credit" || t.type === "package_purchase"))
-        .map((t) => ({ at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: t.type === "package_purchase" ? (lang === "en" ? "Package" : "باقة") : (lang === "en" ? "Deposit / debt payment" : "إيداع / سداد دين"), amount: round3(t.type === "package_purchase" ? FIN.packagePrice(t, customerPackages) : t.amount), ref: t.ref || "" })),
+        .map((t) => ({ at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: t.type === "package_purchase" ? (lang !== "ar" ? "Package" : "باقة") : (lang !== "ar" ? "Deposit / debt payment" : "إيداع / سداد دين"), amount: round3(t.type === "package_purchase" ? FIN.packagePrice(t, customerPackages) : t.amount), ref: t.ref || "" })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    const bpPanel = bpRows.length ? `<div class="panel"><div class="panel-header"><div><h3>💳 ${lang === "en" ? "BenefitPay payments — reconcile with the BenefitPay app" : "مدفوعات BenefitPay — طابقها مع كشف تطبيق BenefitPay"}</h3>
-      <p>${bpRows.length} ${lang === "en" ? "payments" : "دفعة"} · <b>${money(bpRows.reduce((a, r) => a + r.amount, 0))}</b>${bpRows.some((r) => !r.ref) ? ` · <b style="color:var(--danger)">⚠ ${bpRows.filter((r) => !r.ref).length} ${lang === "en" ? "without a reference number" : "بدون رقم عملية"}</b>` : ""}</p></div></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>${lang === "en" ? "Time" : "الوقت"}</th><th>${lang === "en" ? "Customer" : "العميل"}</th><th>${lang === "en" ? "For" : "عن"}</th><th>${lang === "en" ? "Amount" : "المبلغ"}</th><th>${lang === "en" ? "Reference" : "رقم العملية"}</th></tr></thead>
-      <tbody>${bpRows.map((r) => `<tr><td>${fmtDT(r.at)}</td><td>${esc(r.who)}</td><td>${esc(r.what)}</td><td>${money(r.amount)}</td><td>${r.ref ? `<b dir="ltr">${esc(r.ref)}</b>` : `<b style="color:var(--danger)">⚠ ${lang === "en" ? "missing" : "غير مسجّل"}</b>`}</td></tr>`).join("")}</tbody></table></div></div>` : "";
+    const bpPanel = bpRows.length ? `<div class="panel"><div class="panel-header"><div><h3>💳 ${lang !== "ar" ? "BenefitPay payments — reconcile with the BenefitPay app" : "مدفوعات BenefitPay — طابقها مع كشف تطبيق BenefitPay"}</h3>
+      <p>${bpRows.length} ${lang !== "ar" ? "payments" : "دفعة"} · <b>${money(bpRows.reduce((a, r) => a + r.amount, 0))}</b>${bpRows.some((r) => !r.ref) ? ` · <b style="color:var(--danger)">⚠ ${bpRows.filter((r) => !r.ref).length} ${lang !== "ar" ? "without a reference number" : "بدون رقم عملية"}</b>` : ""}</p></div></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>${lang !== "ar" ? "Time" : "الوقت"}</th><th>${lang !== "ar" ? "Customer" : "العميل"}</th><th>${lang !== "ar" ? "For" : "عن"}</th><th>${lang !== "ar" ? "Amount" : "المبلغ"}</th><th>${lang !== "ar" ? "Reference" : "رقم العملية"}</th></tr></thead>
+      <tbody>${bpRows.map((r) => `<tr><td>${fmtDT(r.at)}</td><td>${esc(r.who)}</td><td>${esc(r.what)}</td><td>${money(r.amount)}</td><td>${r.ref ? `<b dir="ltr">${esc(r.ref)}</b>` : `<b style="color:var(--danger)">⚠ ${lang !== "ar" ? "missing" : "غير مسجّل"}</b>`}</td></tr>`).join("")}</tbody></table></div></div>` : "";
     if (activeReportType === "overview") {
       content.innerHTML = `${bpPanel}
         <div class="metrics-grid" id="reportMetrics"></div>
@@ -7000,7 +7000,7 @@
             ${s.vat ? row("− " + FX("vat"), s.vat) : ""}
             ${row(FX("net_rev"), s.netRevenue, "var(--success)", true)}
             ${row("− " + FX("expenses"), s.expenses, "var(--danger)")}
-            ${FIN.EXPENSE_GROUPS.filter((g) => s.expensesByGroup[g.id]).map((g) => row("  · " + (lang === "en" ? g.en : g.ar), s.expensesByGroup[g.id])).join("")}
+            ${FIN.EXPENSE_GROUPS.filter((g) => s.expensesByGroup[g.id]).map((g) => row("  · " + (lang !== "ar" ? g.en : g.ar), s.expensesByGroup[g.id])).join("")}
             ${row(FX("profit"), s.profit, s.profit < 0 ? "var(--danger)" : "var(--success)", true)}
             <p class="inv-muted" style="margin-top:10px;font-size:12px">${FX("profit_hint")}</p>
           </div>
@@ -7077,7 +7077,7 @@
     document.getElementById("shiftsRequiredSetting").checked = settings.shiftsRequired === true;
     document.getElementById("waApiSetting").checked = !!(settings.waApi && settings.waApi.enabled);
     { const b = bpCfg(); const set = (id, v) => { const el = document.getElementById(id); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } }; set("bpNumberSetting", b.number); set("bpNameSetting", b.name); set("bpIbanSetting", fmtIban(b.iban)); set("bpRequireRefSetting", b.requireRef);
-      const pv = document.getElementById("bpQrPreview"); if (pv) pv.innerHTML = b.qr ? `<img src="${b.qr}" alt="QR" style="width:120px;height:120px;border-radius:10px;border:1px solid var(--border)"> <button type="button" class="mini-btn danger-mini" id="bpQrRemove">✕ ${lang === "en" ? "Remove" : "حذف"}</button>` : `<span class="section-note">${lang === "en" ? "No QR yet" : "لا يوجد باركود بعد"}</span>`;
+      const pv = document.getElementById("bpQrPreview"); if (pv) pv.innerHTML = b.qr ? `<img src="${b.qr}" alt="QR" style="width:120px;height:120px;border-radius:10px;border:1px solid var(--border)"> <button type="button" class="mini-btn danger-mini" id="bpQrRemove">✕ ${lang !== "ar" ? "Remove" : "حذف"}</button>` : `<span class="section-note">${lang !== "ar" ? "No QR yet" : "لا يوجد باركود بعد"}</span>`;
       document.getElementById("bpQrRemove")?.addEventListener("click", () => { settings.benefitPay = { ...(settings.benefitPay || {}), qr: "" }; persistAll(); logActivity("💳 حذف باركود BenefitPay"); renderSettingsPage(); });
       const fi = document.getElementById("bpQrFile");
       if (fi && !fi.dataset.wired) { fi.dataset.wired = "1"; fi.addEventListener("change", () => {
@@ -7086,7 +7086,7 @@
         rd.onload = () => { const img = new window.Image(); img.onload = () => {
           const n = 480, cv = document.createElement("canvas"); cv.width = n; cv.height = n; const cx = cv.getContext("2d");
           cx.fillStyle = "#fff"; cx.fillRect(0, 0, n, n); const sc = Math.min(n / img.width, n / img.height); cx.drawImage(img, (n - img.width * sc) / 2, (n - img.height * sc) / 2, img.width * sc, img.height * sc);
-          settings.benefitPay = { ...(settings.benefitPay || {}), qr: cv.toDataURL("image/png") }; persistAll(); logActivity("💳 رفع باركود BenefitPay"); fi.value = ""; renderSettingsPage(); toast(lang === "en" ? "✓ QR saved" : "✓ حُفظ الباركود");
+          settings.benefitPay = { ...(settings.benefitPay || {}), qr: cv.toDataURL("image/png") }; persistAll(); logActivity("💳 رفع باركود BenefitPay"); fi.value = ""; renderSettingsPage(); toast(lang !== "ar" ? "✓ QR saved" : "✓ حُفظ الباركود");
         }; img.src = rd.result; };
         rd.readAsDataURL(f);
       }); } }
@@ -7334,7 +7334,7 @@
     settings.waApi = { ...(settings.waApi || {}), enabled: waOn };
     if (document.getElementById("bpNumberSetting")) {
       const ib = toLatinDigits(document.getElementById("bpIbanSetting").value).replace(/\s+/g, "").toUpperCase();
-      if (ib && !/^BH\d{2}[A-Z]{4}[A-Z0-9]{14}$/.test(ib)) { toast(lang === "en" ? "The IBAN doesn't look right (BH + 20 characters)" : "الآيبان غير صحيح — يبدأ بـ BH ومجموعه 22 خانة"); return; }
+      if (ib && !/^BH\d{2}[A-Z]{4}[A-Z0-9]{14}$/.test(ib)) { toast(lang !== "ar" ? "The IBAN doesn't look right (BH + 20 characters)" : "الآيبان غير صحيح — يبدأ بـ BH ومجموعه 22 خانة"); return; }
       const cur = bpCfg();
       const nb = { number: toLatinDigits(document.getElementById("bpNumberSetting").value).replace(/[^0-9+ ]/g, "").trim(), name: document.getElementById("bpNameSetting").value.trim().slice(0, 60), iban: ib, qr: cur.qr, requireRef: document.getElementById("bpRequireRefSetting").checked };
       if (JSON.stringify({ ...nb, qr: "" }) !== JSON.stringify({ ...cur, qr: "" })) logActivity(`💳 تعديل إعدادات BenefitPay — الرقم: ${nb.number || "—"} · الاسم: ${nb.name || "—"} · الآيبان: ${nb.iban ? "•••" + nb.iban.slice(-4) : "—"} · رقم العملية ${nb.requireRef ? "إلزامي" : "اختياري"}`);
@@ -7393,7 +7393,7 @@
       return;
     }
     body.innerHTML = settings.packageDefs.map((p) => `<tr>
-      <td><strong>${esc(p.name)}</strong>${p.private ? ` <span class="status-badge">🔒 ${lang === "en" ? "private" : "خاصة"}</span>` : ""}<div class="pos-cart-row-sub">👕 ${esc(garmentsLabel(p.garments, 6))}</div></td><td>${serviceName(p.serviceType)}</td><td>${p.pieceCount}</td>
+      <td><strong>${esc(p.name)}</strong>${p.private ? ` <span class="status-badge">🔒 ${lang !== "ar" ? "private" : "خاصة"}</span>` : ""}<div class="pos-cart-row-sub">👕 ${esc(garmentsLabel(p.garments, 6))}</div></td><td>${serviceName(p.serviceType)}</td><td>${p.pieceCount}</td>
       <td>${money(p.price)}</td><td>${Number(p.validDays) > 0 ? (lang === "ar" ? `${p.validDays} يوم` : `${p.validDays} days`) : (lang === "ar" ? "♾ دائمة" : "♾ No expiry")}</td><td>${(() => { const t0 = pkgTrips(p); return t0.n > 0 ? `${t0.n} ${t0.period === "total" ? (lang === "ar" ? "طوال الباقة" : "for the whole package") : (lang === "ar" ? "شهرياً" : "a month")}` : "—"; })()}</td><td>${esc(p.bonus) || "—"}</td>
       <td class="row-actions"><button class="mini-btn" data-edit-package="${p.id}">تعديل</button><button class="mini-btn danger-mini" data-del-package="${p.id}">حذف</button></td>
     </tr>`).join("");
@@ -8595,7 +8595,7 @@
         logActivity(`⭐ استبدال نقاط ولاء — ${c.name} — ${fmtPts(pts)} نقطة = ${money(val)} أُضيفت لرصيده`);
         toast(DL(`✓ أُضيف ${money(val)} لرصيد ${c.name}`, `✓ ${money(val)} added to ${c.name}'s balance`));
         if (c.phone) setTimeout(() => waPrompt(DL("✓ تم الاستبدال", "✓ Redeemed"), DL(`ترسل للعميل تأكيد الاستبدال؟`, `Send the customer a confirmation?`), DL("📲 إرسال على واتساب", "📲 Send on WhatsApp"), () => {
-          openWhatsApp(c.phone, lang === "en" ? `Hi ${c.name} 🎁\n${fmtPts(pts)} loyalty points were redeemed — ${money(val)} added to your balance with us ✅\n💳 ${balanceStatus(c.balance)}\n${SIGN.en}` : `هلا والله ${c.name} 🎁\nتم استبدال ${fmtPts(pts)} نقطة من نقاط ولائك — أضفنا ${money(val)} لرصيدك عندنا ✅\n💳 ${balanceStatus(c.balance)}\n${SIGN.ar}`);
+          openWhatsApp(c.phone, lang !== "ar" ? `Hi ${c.name} 🎁\n${fmtPts(pts)} loyalty points were redeemed — ${money(val)} added to your balance with us ✅\n💳 ${balanceStatus(c.balance)}\n${SIGN.en}` : `هلا والله ${c.name} 🎁\nتم استبدال ${fmtPts(pts)} نقطة من نقاط ولائك — أضفنا ${money(val)} لرصيدك عندنا ✅\n💳 ${balanceStatus(c.balance)}\n${SIGN.ar}`);
         }), 150);
         if (customerProfileDialog.open) renderCustomerProfile();
       },
@@ -8825,7 +8825,7 @@
       const ready = open.filter((o) => o.status === "ready"), owed = FIN.customerSummary(c, orders, ledger).totalOwed;
       if (open.length) out.push([DL("📦 حالة طلباته", "📦 Order status"), DL(`هلا ${c.name} 🌸 هذي حالة طلباتك:\n`, `Hi ${c.name} 🌸 here's your order status:\n`) + open.map((o) => `• #${o.number}: ${statusLabel(o.status)} — ${piecesOf(o)} ${DL("قطعة", "pcs")}${orderOwedNow(o) > 0 ? ` — ${DL("المطلوب", "due")} ${money(orderOwedNow(o))}` : ` — ✅ ${DL("مدفوع", "paid")}`}`).join("\n")]);
       if (ready.length) out.push([DL("✅ جاهز للاستلام", "✅ Ready"), DL(`أبشر ${c.name}، طلبك ${ready.map((o) => "#" + o.number).join(" و ")} جاهز ✅ تقدر تستلمه أي وقت — مفتوحين 24 ساعة${owed > 0 ? `\n💳 المطلوب: ${money(owed)}` : ""}`, `Good news ${c.name}, your order ${ready.map((o) => "#" + o.number).join(" & ")} is ready ✅ collect it anytime — we're open 24h${owed > 0 ? `\n💳 Due: ${money(owed)}` : ""}`)]);
-      if (owed > 0) out.push([DL("💳 طريقة الدفع", "💳 How to pay"), DL(`المبلغ المطلوب: ${money(owed)}`, `Amount due: ${money(owed)}`) + (bpLine(lang === "en" ? "en" : "ar") ? "\n" + bpLine(lang === "en" ? "en" : "ar") : "") + DL("\nأو نقداً/بطاقة عند الاستلام 🙏", "\nor cash/card on pickup 🙏")]);
+      if (owed > 0) out.push([DL("💳 طريقة الدفع", "💳 How to pay"), DL(`المبلغ المطلوب: ${money(owed)}`, `Amount due: ${money(owed)}`) + (bpLine(lang !== "ar" ? "en" : "ar") ? "\n" + bpLine(lang !== "ar" ? "en" : "ar") : "") + DL("\nأو نقداً/بطاقة عند الاستلام 🙏", "\nor cash/card on pickup 🙏")]);
     }
     out.push([DL("🛵 المندوب بالطريق", "🛵 Driver on the way"), DL("المندوب في الطريق لك الحين 🛵 جهّز الملابس لو سمحت 🌷", "Our driver is on the way now 🛵 please have the clothes ready 🌷")]);
     out.push([DL("⏳ دقايق ونرد", "⏳ One moment"), DL("وصلت رسالتك 🌷 عطنا دقايق ونرد عليك", "Got your message 🌷 give us a few minutes")]);
@@ -8857,7 +8857,7 @@
   // يمنع العمليات المالية بدون وردية مفتوحة (حتى تُنسب كل حركة لوردية وموظف)
   function shiftGuard() {
     if (!shiftNeeded() || myShift()) return true;
-    toast(lang === "en" ? "Start your shift first — money actions are recorded on your shift" : "ابدأ ورديتك أولاً — كل عملية مالية تُسجَّل على ورديتك");
+    toast(lang !== "ar" ? "Start your shift first — money actions are recorded on your shift" : "ابدأ ورديتك أولاً — كل عملية مالية تُسجَّل على ورديتك");
     setTimeout(() => openStartShift(), 250);
     return false;
   }
@@ -8926,14 +8926,14 @@
     const sh = myShift();
     const chip = document.getElementById("shiftChip"), box = document.getElementById("shiftBox");
     if (!me) { if (chip) chip.style.display = "none"; if (box) box.innerHTML = ""; return; }
-    const label = sh ? `🟢 ${lang === "en" ? "On shift since" : "في الوردية منذ"} ${hhmm(sh.startAt)}` : (lang === "en" ? "⚪ Start shift" : "⚪ بدء الوردية");
+    const label = sh ? `🟢 ${lang !== "ar" ? "On shift since" : "في الوردية منذ"} ${hhmm(sh.startAt)}` : (lang !== "ar" ? "⚪ Start shift" : "⚪ بدء الوردية");
     if (chip) {
       chip.style.display = shiftNeeded() || sh ? "" : "none";
       chip.innerHTML = `<span class="sc-full">${esc(label)}</span><span class="sc-short">${sh ? "🟢 " + hhmm(sh.startAt) : "⚪ ▶"}</span>`;
       chip.title = label;
       chip.classList.toggle("on", !!sh);
     }
-    if (box) box.innerHTML = `<button type="button" class="${sh || !shiftNeeded() ? "secondary-btn" : "primary-btn"} full" id="shiftBoxBtn">${sh ? (lang === "en" ? "⏹ Close my shift" : "⏹ إغلاق ورديتي") : (lang === "en" ? "▶ Start my shift" : "▶ بدء ورديتي")}</button>${sh ? `<small class="inv-muted">${label}</small>` : ""}`;
+    if (box) box.innerHTML = `<button type="button" class="${sh || !shiftNeeded() ? "secondary-btn" : "primary-btn"} full" id="shiftBoxBtn">${sh ? (lang !== "ar" ? "⏹ Close my shift" : "⏹ إغلاق ورديتي") : (lang !== "ar" ? "▶ Start my shift" : "▶ بدء ورديتي")}</button>${sh ? `<small class="inv-muted">${label}</small>` : ""}`;
     document.getElementById("shiftBoxBtn")?.addEventListener("click", shiftButton);
   }
   function shiftButton() { const sh = myShift(); if (sh) openCloseShift(sh); else openStartShift(); }
@@ -8960,7 +8960,7 @@
   function renderMyShifts() {
     const el = document.getElementById("shiftsPanel"); if (!el || !me) return;
     const sh = myShift(), live = sh ? FIN.shiftSummary(finData(), sh) : null;
-    const L = (ar, en) => (lang === "en" ? en : ar);
+    const L = (ar, en) => (lang !== "ar" ? en : ar);
     const stat = (l, v, st) => `<div class="mini-stat"><span>${l}</span><b${st ? ` style="${st}"` : ""}>${v}</b></div>`;
     const mine = shifts.filter((x) => x.employeeId === me.id && x.endAt).sort((a, b) => String(b.endAt).localeCompare(String(a.endAt))).slice(0, 14);
     el.innerHTML = `<div class="panel-header"><div><h3>🕐 ${L("ورديتي", "My shift")}</h3><p>${L("ابدأ ورديتك أول الدوام، وأغلقها آخره: عُدّ النقد في الدرج وأدخله", "Start your shift when you begin and close it when you finish: count the cash in the drawer and enter it")}</p></div>
@@ -8988,7 +8988,7 @@
         <td style="font-weight:800;color:${x.variance ? "var(--danger)" : "var(--success)"}">${x.endAt ? money(x.variance) + (x.endNote ? `<br><small class="inv-muted">${esc(x.endNote)}</small>` : "") : "—"}</td>
         <td>${!x.endAt && can("approve_closing") && (!me || x.employeeId !== me.id) ? `<button class="mini-btn" type="button" data-force-close="${x.id}">إغلاق</button>` : ""}</td></tr>`;
     }).join("");
-    el.innerHTML = `<div class="panel-header"><div><h3>🕐 ${lang === "en" ? "Shifts" : "الورديات"}</h3><p>${lang === "en" ? "Attendance and cash custody per employee" : "الحضور والانصراف وعهدة الصندوق لكل موظف"} — ${dayStr}</p></div></div>
+    el.innerHTML = `<div class="panel-header"><div><h3>🕐 ${lang !== "ar" ? "Shifts" : "الورديات"}</h3><p>${lang !== "ar" ? "Attendance and cash custody per employee" : "الحضور والانصراف وعهدة الصندوق لكل موظف"} — ${dayStr}</p></div></div>
       <div class="table-wrap"><table><thead><tr><th>الموظف</th><th>البداية</th><th>النهاية</th><th>المدة</th><th>طلبات / مبيعات</th><th>المحصّل</th><th>نقد الاستلام</th><th>المتوقع</th><th>الفعلي</th><th>الفرق</th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="11" class="empty-state compact">لا توجد ورديات لهذا اليوم</td></tr>`}</tbody></table></div>`;
     el.querySelectorAll("[data-force-close]").forEach((b) => b.addEventListener("click", () => { const x = shifts.find((y) => y.id === b.dataset.forceClose); if (x) openCloseShift(x); }));
