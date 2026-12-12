@@ -34,7 +34,7 @@ function world() {
     const cur = k.startsWith("data->>") ? (row.data || {})[k.slice(7)] : row[k];
     if (op === "eq") return String(cur) === val;
     if (op === "gte") return String(cur) >= val;
-    if (op === "ilike") return new RegExp(val.replace(/\*/g, ".*"), "i").test(String(cur));
+    if (op === "ilike" || op === "like") return new RegExp(val.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*"), op === "ilike" ? "i" : "").test(String(cur));
     return true;
   });
   const res = (body, status = 200) => new Response(body === undefined ? "" : JSON.stringify(body), { status });
@@ -144,4 +144,46 @@ test("loyalty card: same points/tier rules as the system (paid money only, redem
   const l = (await call(handle, w, { action: "home", token })).body.loyalty;
   // o1: total 1.5 paid (not on account) + package 16.9 = 18.4 BD → 184 points − 100 redeemed
   assert.equal(l.points, 84); assert.equal(l.cardNo, "997-111111"); assert.equal(l.tier, "bronze"); assert.equal(l.next.ar, "فضي");
+});
+
+// the WhatsApp assistant signs one-tap links the same way (supabase/functions/whatsapp-bot appLoginLink)
+function magicLink(phone, opts = {}) {
+  const crypto = require("crypto");
+  const b64u = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const body = b64u(JSON.stringify({ p: phone, exp: opts.exp || Date.now() + 30 * 60e3, n: opts.n || crypto.randomBytes(8).toString("hex") }));
+  const sig = b64u(crypto.createHmac("sha256", opts.secret || "customer-api-v1:svc").update("m:" + body).digest());
+  return `${body}.${sig}`;
+}
+
+test("one-tap link from WhatsApp: signs in that phone's customer, works once, expires, can't be forged", async () => {
+  const handle = await load(), w = world();
+  const t = magicLink("97333111111");
+  const ok = await call(handle, w, { action: "link_login", t });
+  assert.equal(ok.status, 200); assert.equal(ok.body.ok, true); assert.equal(ok.body.customer.id, "c1");
+  const home = await call(handle, w, { action: "home", token: ok.body.token });
+  assert.equal(home.status, 200); assert.equal(home.body.customer.name, "Ali");
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /دخل تطبيق العملاء/.test(m.body)), "staff see the sign-in on the chat");
+  assert.equal((await call(handle, w, { action: "link_login", t })).status, 410, "a used link does not work again");
+  assert.equal((await call(handle, w, { action: "link_login", t: magicLink("97333111111", { exp: Date.now() - 1000 }) })).status, 410, "expired");
+  assert.equal((await call(handle, w, { action: "link_login", t: magicLink("97333111111", { secret: "guess" }) })).status, 400, "forged");
+  const [b, sig] = t.split("."), other = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(b, "base64").toString()), p: "97333222222" })).toString("base64url");
+  assert.equal((await call(handle, w, { action: "link_login", t: `${other}.${sig}` })).status, 400, "changing the phone breaks the signature");
+  assert.equal((await call(handle, w, { action: "link_login", t: magicLink("97333111111", { exp: Date.now() + 365 * 86400e3 }) })).status, 400, "a link can't be made to live longer than 30 min");
+  const fresh = await call(handle, w, { action: "link_login", t: magicLink("97333999999") });
+  assert.equal(fresh.body.ok, true); assert.ok(w.recs.some((r) => r.collection === "customers" && r.data.phone === "97333999999"), "a new number becomes a customer");
+});
+
+test("sessions renew while the app is used: home hands back a fresh year-long token when the old one is older than a week", async () => {
+  const handle = await load(), w = world();
+  const s = await signIn(handle, w, "97333111111");
+  const h1 = await call(handle, w, { action: "home", token: s.token });
+  assert.equal(h1.body.renew, undefined, "a new session is not renewed");
+  const crypto = require("crypto"), b64u = (b) => Buffer.from(b).toString("base64url");
+  const body = b64u(JSON.stringify({ c: "c1", p: "97333111111", exp: Date.now() + 20 * 86400e3 }));
+  const old = `${body}.${b64u(crypto.createHmac("sha256", "customer-api-v1:svc").update("s:" + body).digest())}`;
+  const h2 = await call(handle, w, { action: "home", token: old });
+  assert.equal(h2.status, 200); assert.ok(h2.body.renew, "renewed");
+  const exp = JSON.parse(Buffer.from(h2.body.renew.split(".")[0], "base64url").toString()).exp;
+  assert.ok(exp > Date.now() + 360 * 86400e3, "for a year");
+  assert.equal((await call(handle, w, { action: "home", token: h2.body.renew })).status, 200);
 });

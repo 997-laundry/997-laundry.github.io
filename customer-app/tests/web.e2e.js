@@ -35,7 +35,8 @@ function reply(body) {
     case "home": return { customer: { id: "c1", name: "أم أحمد", phone: "97339692392", area: "الرفاع", address: "منزل 1043 طريق 2120 مجمع 921" }, balance: -2.4, debt: 2.4, credit: 0,
       active: ORDERS.slice(0, 2), recent: ORDERS.slice(2), owedTotal: 2.4,
       packages: [{ id: "cp1", name: "غسيل وكوي 50 قطعة", service: "washiron", total: 50, left: 25, expiresAt: "2027-01-20", expired: false, trips: 4, tripsPeriod: "total", purchasedAt: "" }],
-      requests: [], loyalty: { cardNo: "997-692392", points: 1240, value: 2, tier: "gold", tierAr: "ذهبي", tierEn: "Gold", commitment: 92, spent90: 70, next: { ar: "بلاتيني", en: "Platinum", need: 50 }, redeemPoints: 500, redeemValue: 1, perBD: 10 } };
+      requests: [], renew: body.token === "tok" ? "tok-renewed" : undefined, loyalty: { cardNo: "997-692392", points: 1240, value: 2, tier: "gold", tierAr: "ذهبي", tierEn: "Gold", commitment: 92, spent90: 70, next: { ar: "بلاتيني", en: "Platinum", need: 50 }, redeemPoints: 500, redeemValue: 1, perBD: 10 } };
+    case "link_login": return body.t === "good.sig" ? { ok: true, token: "tokL", customer: { id: "c1", name: "أم أحمد", phone: "97339692392" } } : { __status: 410, error: "used" };
     case "orders": return { orders: ORDERS };
     case "order": return { order: { ...ORDERS.find((o) => o.id === body.id), items: [{ ar: "ثوب", en: "Thobe", serviceAr: "غسيل وكي", serviceEn: "Wash & Iron", qty: 4, total: 2, fromPackage: false, value: 2, urgent: true }, { ar: "غترة", en: "Ghutra", serviceAr: "كي", serviceEn: "Iron", qty: 2, total: 0, fromPackage: true, value: 0.6, urgent: false }], extras: [], subtotal: 2.4, discount: 0, urgentFee: 0, packageValue: 0.6, history: [{ status: "received", at: new Date().toISOString() }] } };
     case "book_pickup": case "request_delivery": case "feedback": return { ok: true };
@@ -55,7 +56,9 @@ function reply(body) {
   await page.route(/functions\/v1\/customer-api/, async (route) => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } });
     const body = JSON.parse(route.request().postData() || "{}");
-    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(reply(body)) });
+    if (!body.token && route.request().headers()["x-customer-token"]) body.token = route.request().headers()["x-customer-token"];
+    const out = reply(body), status = (out && out.__status) || 200;
+    await route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(out) });
   });
   await page.route(/wa\.me|google\.com/, (r) => r.fulfill({ status: 200, body: "ok" }));
   const shot = async (n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `app-${n}.png`) }); };
@@ -100,6 +103,28 @@ function reply(body) {
   await shot("6-account-en");
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check("fits a phone screen (no sideways scroll)", over <= 1, over);
+  check("the session renews itself while the app is used (no sign-in again)", (await page.evaluate(() => localStorage.getItem("l997c_token"))) === "tok-renewed");
+
+  // ---- one-tap link from WhatsApp («دخول» → personal link) ----
+  const fresh = async () => { await page.evaluate(() => { localStorage.removeItem("l997c_token"); localStorage.removeItem("l997c_pending"); localStorage.setItem("l997c_lang", "ar"); }); };
+  await fresh(); await page.goto(base + "?t=good.sig"); await page.waitForTimeout(2000);
+  check("one-tap link from WhatsApp signs the customer straight in", /هلا والله أم/.test(await text()) && calls.some((c) => c.action === "link_login" && c.t === "good.sig"), (await text()).slice(0, 80));
+  check("…and the link is removed from the address bar", !/t=/.test(page.url()), page.url());
+  await fresh(); await page.goto(base + "?t=old.sig"); await page.waitForTimeout(2000);
+  check("a used link lands on sign-in with a clear message to ask for a new one", /مستخدم من قبل/.test(await text()) && /الدخول عبر واتساب/.test(await text()));
+  check("sign-in screen offers «دخول» on WhatsApp as the easy way", /أرسل كلمة «دخول»/.test(await text()));
+  await shot("7-login-link");
+  await tap("أرسل «دخول» على واتساب"); await page.waitForTimeout(500);
+  check("…its button opens WhatsApp with «دخول» ready", opened.some((u) => /wa\.me\/97339599902\?text=%D8%AF%D8%AE%D9%88%D9%84/.test(u)), opened.slice(-1)[0]);
+
+  // ---- the browser reloads the page while the customer is in WhatsApp: the pending code survives ----
+  await fresh(); await page.goto(base); await page.waitForTimeout(1200);
+  const before = calls.filter((c) => c.action === "login_check").length;
+  await tap("الدخول عبر واتساب"); await page.waitForTimeout(300);
+  await page.reload(); await page.waitForTimeout(1500);
+  check("after a reload the app still waits for the same code", /997-482913/.test(await text()) || /هلا والله أم/.test(await text()));
+  await page.waitForTimeout(4500);
+  check("…and signs in as soon as it arrives", /هلا والله أم/.test(await text()) && calls.filter((c) => c.action === "login_check").length > before);
   check("no JavaScript errors", errors.length === 0, errors.slice(0, 2).join(" | "));
   await browser.close(); server.close();
   console.log(failures ? `\n${failures} check(s) FAILED` : "\nALL CUSTOMER-APP CHECKS PASSED");

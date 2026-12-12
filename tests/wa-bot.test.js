@@ -461,6 +461,25 @@ test("customer-app sign-in code: confirmed at once without the AI, even while st
   assert.ok(w.msgs.some((m) => m.dir === "in" && /997-482913/.test(m.body)), "the code message is kept (customer-api reads it)");
 });
 
+test("customer-app: «دخول» gets a personal one-tap sign-in link at once (no AI); the code reply carries the link too", async () => {
+  for (const said of ["دخول", "تسجيل دخول", "login", "التطبيق"]) {
+    const handle = await load(), w = world(), ai = fakeAI([text("should not be used")]);
+    await handle(hook(inbound("97333111111", said)), ENV, { fetch: w.f, ai });
+    assert.equal(ai.calls.length, 0, said);
+    assert.equal(w.sent.length, 1, said);
+    const m = /https:\/\/997-laundry\.github\.io\/app\/\?t=([\w-]+)\.([\w-]+)/.exec(w.sent[0].text.body);
+    assert.ok(m, said + " → " + w.sent[0].text.body);
+    const p = JSON.parse(Buffer.from(m[1], "base64url").toString());
+    assert.equal(p.p, "97333111111"); assert.ok(p.exp > Date.now() && p.exp <= Date.now() + 30 * 60e3 + 1000); assert.match(p.n, /^[a-f0-9]{16}$/);
+  }
+  const handle = await load(), w = world(), ai = fakeAI([text("ok")]);
+  await handle(hook(inbound("97333111111", "ابي ادخل التطبيق وما عرفت شلون")), ENV, { fetch: w.f, ai });
+  assert.equal(ai.calls.length, 1, "a longer question goes to the assistant as usual");
+  const h2 = await load(), w2 = world();
+  await h2(hook(inbound("97333111111", "رمز دخول تطبيق مغسلة 997: 997-482913")), ENV, { fetch: w2.f, ai: fakeAI([]) });
+  assert.match(w2.sent[0].text.body, /تم تأكيد دخولك[\s\S]*app\/\?t=/);
+});
+
 test("the system's ready-made messages sent from the shop phone (signed «فريق 997 Laundry 💙») do not silence the assistant", async () => {
   const handle = await load(), w = world(), ai = fakeAI([text("أبشر، الموظف بيطلع لك الحين 🙏")]);
   const echo = { entry: [{ changes: [{ field: "smb_message_echoes", value: { message_echoes: [{ from: "15556463423", to: "97333111111", id: "wamid.sys1", type: "text", text: { body: "بشارة حلوة يا Ali 🎉\nطلبك رقم #00007 جاهز\nفريق 997 Laundry 💙" } }] } }] }] };

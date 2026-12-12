@@ -1,6 +1,6 @@
 // Root: fonts, safe areas, session; signed-out customers go to /login.
 import React, { useEffect } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Stack, router, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,6 +17,11 @@ function Gate() {
     const onLogin = seg[0] === "login";
     if (!token && !onLogin) router.replace("/login");
     else if (token && onLogin) router.replace("/");
+    // signed in with a one-tap link (?t=…): drop it from the address so a bookmark or a shared screenshot never carries it
+    if (token && Platform.OS === "web" && typeof window !== "undefined") {
+      const clean = () => { if (/[?&]t=/.test(window.location.search)) window.history.replaceState(window.history.state, "", window.location.pathname); };
+      clean(); const id = setTimeout(clean, 400); return () => clearTimeout(id);
+    }
   }, [ready, token, seg]);
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg }}><Loading /></View>;
   return (

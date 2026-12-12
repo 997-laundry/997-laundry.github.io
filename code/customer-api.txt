@@ -16,7 +16,9 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 const enc = encodeURIComponent;
 const LOGIN_TTL_MS = 10 * 60e3;          // a sign-in code is valid for 10 minutes
-const SESSION_DAYS = 120;                // the app stays signed in for 4 months
+const SESSION_DAYS = 365;                // the app stays signed in for a year, renewed while it is used (customers practically never sign in again)
+const RENEW_AFTER_DAYS = 7;              // home hands the app a fresh token at most once a week
+const LINK_TTL_MS = 30 * 60e3;           // a one-tap sign-in link sent by the WhatsApp assistant works for 30 minutes, once
 const SLOTS = ["morning", "noon", "evening", "night"];
 
 // ---- catalog names (generated from src/app.js by tools/build.js — do not edit by hand) ----
@@ -92,6 +94,24 @@ async function readToken(env, token) {
   const [body, sig] = String(token || "").split(".");
   if (!body || !sig || !sameText(sig, await hmac(env, "s:" + body))) return null;
   try { const p = JSON.parse(unb64u(body)); return p && p.exp > Date.now() ? p : null; } catch (e) { return null; }
+}
+
+// one-tap link made by the WhatsApp assistant: base64url({p: phone, exp, n: nonce}).hmac("m:" + body) — same secret
+async function readLink(env, t) {
+  const [body, sig] = String(t || "").split(".");
+  if (!body || !sig || body.length > 400 || !sameText(sig, await hmac(env, "m:" + body))) return null;
+  try { const p = JSON.parse(unb64u(body)); return p && /^\d{8,15}$/.test(String(p.p)) && /^[a-f0-9]{8,32}$/.test(String(p.n)) && Number(p.exp) > 0 && Number(p.exp) < Date.now() + LINK_TTL_MS + 60e3 ? p : null; } catch (e) { return null; }
+}
+// finds the customer by phone (adds a new one the first time) and issues the app session
+async function sessionFor(env, D, shop, phone, name) {
+  let cust = (await records(D, shop, "customers", `&data->>phone=eq.${phone}&limit=1`))[0];
+  if (!cust) {
+    const th = (await D.get(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}&select=name&limit=1`).catch(() => []))[0];
+    cust = { id: uid(), name: clean((th && th.name) || name || "", 60) || "عميل التطبيق", phone, area: "", address: "", notes: "أُضيف عبر تطبيق العملاء", balance: 0, openingBalance: 0, createdAt: new Date().toISOString(), source: "app" };
+    await insertRecord(D, shop, "customers", cust);
+  }
+  const token = await signToken(env, { c: cust.id, p: phone, exp: Date.now() + SESSION_DAYS * 86400e3 });
+  return { ok: true, token, customer: { id: cust.id, name: cust.name, phone } };
 }
 
 /* ===================== public data: prices, packages, delivery policy ===================== */
@@ -239,15 +259,21 @@ async function act(action, body, env, f, base) {
     const msgs = await D.get(`wa_messages?shop_id=eq.${shop}&dir=eq.in&body=ilike.*${six}*&at=gte.${enc(since)}&select=phone,body,at&order=at.desc&limit=5`);
     const hit = (msgs || []).find((m) => new RegExp(`997[-\\s]?${six}`).test(String(m.body || "")));
     if (!hit) return json(200, { ok: false, waiting: true });
-    const phone = digits(hit.phone);
-    let cust = (await records(D, shop, "customers", `&data->>phone=eq.${phone}&limit=1`))[0];
-    if (!cust) {
-      const th = (await D.get(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}&select=name&limit=1`).catch(() => []))[0];
-      cust = { id: uid(), name: clean((th && th.name) || body.name || "", 60) || "عميل التطبيق", phone, area: "", address: "", notes: "أُضيف عبر تطبيق العملاء", balance: 0, openingBalance: 0, createdAt: new Date().toISOString(), source: "app" };
-      await insertRecord(D, shop, "customers", cust);
-    }
-    const token = await signToken(env, { c: cust.id, p: phone, exp: Date.now() + SESSION_DAYS * 86400e3 });
-    return json(200, { ok: true, token, customer: { id: cust.id, name: cust.name, phone } });
+    return json(200, await sessionFor(env, D, shop, digits(hit.phone), body.name));
+  }
+
+  // one-tap sign-in: the WhatsApp assistant sent this customer a personal link (?t=…) to their own WhatsApp,
+  // so opening it proves the phone like the code does. Signed, 30 minutes, and usable once.
+  if (action === "link_login") {
+    const link = await readLink(env, body.t);
+    if (!link) return json(400, { error: "bad link" });
+    if (Date.now() > link.exp) return json(410, { error: "expired" });
+    const tag = `[#${link.n}]`;
+    const used = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${link.p}&dir=eq.note&body=like.*${enc(tag)}*&select=id&limit=1`);
+    if (used && used.length) return json(410, { error: "used" });
+    const out = await sessionFor(env, D, shop, link.p, "");
+    await D.post("wa_messages", { shop_id: shop, phone: link.p, dir: "note", who: "app", body: `📱 دخل تطبيق العملاء برابط واتساب ${tag}` }).catch(() => {});
+    return json(200, out);
   }
 
   // ---- everything below needs a signed-in customer ----
@@ -263,7 +289,9 @@ async function act(action, body, env, f, base) {
       records(D, shop, "suspended_orders", `&data->>customerId=eq.${enc(cust.id)}`), records(D, shop, "ledger", `&data->>customerId=eq.${enc(cust.id)}`)]);
     const dlv = dlvCfg(settings), bal = r3(Number(cust.balance) || 0);
     const live = orders.filter((o) => o.status !== "cancelled").sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const renew = tok.exp - Date.now() < (SESSION_DAYS - RENEW_AFTER_DAYS) * 86400e3 ? await signToken(env, { c: cust.id, p: tok.p, exp: Date.now() + SESSION_DAYS * 86400e3 }) : undefined;
     return json(200, {
+      renew,
       customer: { id: cust.id, name: cust.name, phone: digits(cust.phone), area: cust.area || "", address: cust.address || "" },
       balance: bal, debt: bal < 0 ? r3(-bal) : 0, credit: bal > 0 ? bal : 0,
       active: live.filter((o) => o.status !== "delivered").map((o) => orderView(o, garments, base, false)),

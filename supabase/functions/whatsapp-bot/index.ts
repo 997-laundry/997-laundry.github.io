@@ -161,7 +161,7 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 16) عبارات الموافقة: ابدأ بـ«أبشر/أبشري» أو «حاضر» أو «تم يالشيخ» أو «من عيوني» أو «على هالخشم» بدل «حسناً/بالتأكيد/يسعدني» — ولا تكرر نفس العبارة في ردين متتاليين. إذا لم تعرف جنس العميل استخدم صيغة محايدة أو المذكر المهذب. الأسلوب لا يلغي القواعد: الدقة أولاً، لا تختلق معلومات، ولا تؤكد مواعيد قبل الموظف.
 18) الدفع: إذا سأل العميل كيف يدفع، اذكر طرق الدفع من بيانات المحل (ومنها BenefitPay إن وُجد رقمه) واطلب منه كتابة رقم الطلب في ملاحظة التحويل. إذا قال العميل إنه دفع أو حوّل أو أرسل صورة إيصال دفع: اشكره، وقل إن الموظف بيتأكد من الدفعة ويسجلها، واستخدم leave_message بنص «العميل يقول إنه دفع» مع المبلغ ورقم الطلب ورقم العملية إن ذكرها. لا تؤكد أبداً أن المبلغ وصل أو أن الطلب صار مدفوعاً.
 19) العميل وصل المحل أو ينتظر برا لاستلام طلبه (مثل: «أنا برا»، «خارج المحل»، «وصلت»، «I'm outside»): رد فوراً بلطف أن الموظف بيطلع له الحين، واستخدم request_human بسبب «العميل ينتظر خارج المحل لاستلام طلبه» مع رقم الطلب إن عرفته — ولا تسأله أسئلة إضافية.
-17) تطبيق العملاء: https://997-laundry.github.io/app/ — فيه متابعة الطلبات ورصيد الباقة وحجز الاستلام، والدخول عبر واتساب بضغطة. اذكره باختصار مرة واحدة في المحادثة عندما يسأل العميل عن حالة طلبه أو باقته أو يحجز، ولا تكرره. (هذا الرابط مسموح رغم قاعدة الأرقام.)
+17) تطبيق العملاء: https://997-laundry.github.io/app/ — فيه متابعة الطلبات ورصيد الباقة وحجز الاستلام، والدخول عبر واتساب بضغطة (أو يرسل كلمة «دخول» هنا ويوصله رابط يدخل فيه مباشرة). اذكره باختصار مرة واحدة في المحادثة عندما يسأل العميل عن حالة طلبه أو باقته أو يحجز، ولا تكرره. (هذا الرابط مسموح رغم قاعدة الأرقام.)
 12) توصيل طلب جاهز إلى البيت: تحقق بـ get_my_orders، ثم اجمع المنطقة والعنوان واليوم والوقت، لخّص واطلب الموافقة، ثم استخدم request_delivery. قل إن الطلب وصل للمحل والموظف يؤكد الموعد — لا تقل إنه تأكد.`;
 
 /* ===================== tools ===================== */
@@ -186,6 +186,19 @@ const TOOLS = [
   { name: "submit_feedback", description: "Record a complaint, suggestion or praise for the management.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["kind", "message", "order_number"], properties: { kind: { type: "string", enum: ["complaint", "suggestion", "praise"] }, message: { type: "string" }, order_number: { type: "string", description: "'' if none" } } } },
 ];
 const LOGIN_CODE = /997[-\s]?\d{6}/;
+// "دخول" / "login" etc. sent alone: the customer wants into the customer app — answered with a personal one-tap link
+const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
+// one-tap sign-in link for the customer app, signed with customer-api's secret (customer-api "link_login" checks it, 30 min, once)
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function appLoginLink(env, phone) {
+  const secret = env.CUSTOMER_TOKEN_SECRET || `customer-api-v1:${env.SUPABASE_SERVICE_ROLE_KEY}`;
+  const n = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const body = b64u(new TextEncoder().encode(JSON.stringify({ p: phone, exp: Date.now() + 30 * 60e3, n })));
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = b64u(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("m:" + body)));
+  const site = String(env.SITE_URL || "https://997-laundry.github.io/").replace(/\/?$/, "/");
+  return `${site}app/?t=${body}.${sig}`;
+}
 const SYSTEM_SIGN = /(فريق 997 Laundry|The 997 Laundry team|997 Laundry ٹیم|997 Laundry team) 💙\s*$/; // signature of the system's automatic messages // sign-in code shown by the customer app
 const STATUS_AR = { received: "قيد التنظيف", ready: "جاهز للاستلام", delivered: "تم التسليم", cancelled: "ملغي" };
 const uid = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
@@ -391,8 +404,15 @@ async function handleValue(env, deps, value) {
 
     // 📱 sign-in to the customer app: the app shows a code (997-123456) and the customer sends it here with one tap.
     // The message itself is the proof that this phone belongs to the customer (customer-api reads it); answered at once, no AI.
-    if (LOGIN_CODE.test(text) && text.length <= 120) {
-      const okMsg = "✅ تم تأكيد دخولك لتطبيق مغسلة 997 — ارجع للتطبيق الحين 📱\n✅ You're signed in to the 997 Laundry app — go back to the app.";
+    // A word like «دخول» alone gets a personal link that signs them in with one tap (no code to send back).
+    const codeLogin = LOGIN_CODE.test(text) && text.length <= 120;
+    if (codeLogin || APP_LOGIN_WORD.test(text)) {
+      let link = "";
+      try { link = await appLoginLink(env, phone); } catch (e) { console.error("login link", e && e.message); }
+      const okMsg = codeLogin
+        ? `✅ تم تأكيد دخولك لتطبيق مغسلة 997 — ارجع للتطبيق الحين 📱${link ? `\nإذا ما دخلت تلقائياً اضغط هنا:\n${link}` : ""}\n\n✅ You're signed in to the 997 Laundry app — go back to the app.`
+        : link ? `📱 رابط دخولك لتطبيق مغسلة 997 — اضغطه وتدخل مباشرة بدون رمز:\n${link}\n\n(الرابط خاص فيك، يشتغل مرة وحدة خلال 30 دقيقة — لا ترسله لأحد)\n📱 Your one-tap sign-in link (private, 30 min).`
+        : "📱 تطبيق مغسلة 997: https://997-laundry.github.io/app/";
       if (env.WA_TOKEN && env.WA_PHONE_ID) {
         try { const wid = await waText(env, f, phone, okMsg); await D.post("wa_messages", { shop_id: shop, phone, dir: "out", who: "bot", body: okMsg, wa_id: wid }, "return=minimal"); }
         catch (e) { console.error("login reply", e && e.message); }
