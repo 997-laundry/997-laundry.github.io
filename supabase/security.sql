@@ -1,6 +1,8 @@
 -- 997 Laundry — security page: login sessions (active devices, remote sign-out). Run once in Supabase → SQL Editor (safe to run again).
 insert into public.collection_rules (collection, read_roles, write_roles) values
-  ('sessions', '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}')
+  ('sessions', '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
+  -- staff may add new items from the order screen (the app checks the per-user permission; changing an item stays owner/manager)
+  ('custom_garments', '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}')
 on conflict (collection) do update set read_roles = excluded.read_roles, write_roles = excluded.write_roles;
 
 create or replace function public.business_rules(p_role text, p_collection text, o jsonb, n jsonb) returns void
@@ -41,6 +43,9 @@ begin
     end if;
   elsif p_collection = 'customer_packages' and p_role = 'worker' and o is not null then
     if jdiff(o, n, array['totalPieces', 'price', 'customerId', 'purchasedAt']) then raise exception 'workers cannot change a sold package'; end if;
+  elsif p_collection = 'custom_garments' and not trusted then
+    -- staff with the "add a new item" permission may add an item (with its own prices) but never change or remove one
+    if o is not null and o is distinct from n then raise exception 'only the owner or a manager can change an existing item'; end if;
   elsif p_collection = 'sessions' and not trusted then
     -- staff write only their own login sessions; a session ended or revoked by the owner/manager cannot be reopened
     if coalesce(n ->> 'uid', '') <> coalesce(auth.uid()::text, '-') then raise exception 'a session belongs to its own user'; end if;

@@ -862,6 +862,9 @@ body.auth-locked .top-logout{display:none!important}
 .pkg-split{display:flex;gap:8px;align-items:flex-start;margin:8px 0;padding:8px 10px;border:1px dashed var(--border);border-radius:12px;cursor:pointer;font-size:13px}
 .pkg-split.on{border-style:solid;border-color:var(--primary);background:var(--panel-soft)}
 .pkg-split small{display:block;color:var(--muted);font-weight:600;margin-top:2px}
+.pos-tile-add{border:2px dashed var(--blue,#2f8eb8);background:#f4f9fd;box-shadow:none}
+.pos-tile-add .pos-tile-icon{font-size:34px;font-weight:800;color:var(--blue,#2f8eb8);line-height:40px}
+.pos-tile-add .pos-tile-price{color:var(--muted,#6b7c8f)}
 
 </style>
 </head>
@@ -6181,6 +6184,7 @@ body.auth-locked .top-logout{display:none!important}
     { id: "edit_customer", grp: "action", label: "تعديل بيانات العملاء (الاسم والجوال)", en: "Edit customer details (name, phone)", worker: false, accountant: true, manager: true },
     { id: "balance_tx", grp: "action", label: "استلام دفعة وإيداع رصيد للعميل / بيع باقة", en: "Take a payment, deposit balance / sell a package", worker: true, accountant: true, manager: true },
     { id: "balance_adjust", grp: "action", label: "ردّ نقدي / خصم / تسوية رصيد / عكس حركة", en: "Cash refund / deduct / adjust / reverse", worker: false, accountant: true, manager: true },
+    { id: "add_garment", grp: "action", label: "إضافة صنف جديد غير موجود بالقائمة (من شاشة الطلب، مع سعره)", en: "Add a new item that is not in the list (from the order screen, with its price)", worker: false, accountant: false, manager: true },
     { id: "edit_pricing", grp: "action", label: "تعديل الأسعار والخدمات والباقات والأكواد", en: "Edit prices, services, packages and codes", worker: false, accountant: false, manager: true },
     { id: "approve_closing", grp: "action", label: "اعتماد الإغلاق اليومي/الشهري", en: "Approve daily/monthly closing", worker: false, accountant: false, manager: true },
     { id: "delete_records", grp: "action", label: "حذف/إلغاء مشتريات ومواد وموردين", en: "Delete purchases, materials and suppliers", worker: false, accountant: false, manager: true },
@@ -8094,11 +8098,14 @@ body.auth-locked .top-logout{display:none!important}
       const priced = SERVICES_DEFAULT.some((sv) => offerPrice(g.id, sv.id) > 0);
       return matchesCat && matchesSearch && priced;
     });
+    const addTile = can("add_garment") ? `<button type="button" class="pos-tile pos-tile-add" id="posAddGarment"><span class="pos-tile-icon">＋</span><span class="pos-tile-name">${q ? `${lang !== "ar" ? "Add" : "أضف"} «${esc(q)}»` : (lang !== "ar" ? "New item" : "صنف جديد")}</span><span class="pos-tile-price">${lang !== "ar" ? "not in the list" : "غير موجود بالقائمة"}</span></button>` : "";
+    const bindAdd = () => { const b = document.getElementById("posAddGarment"); if (b) b.onclick = () => openAddGarmentForm({ name: (document.getElementById("posProductSearch")?.value || "").trim(), cat: activeCatFilter !== "all" ? activeCatFilter : "men", fromOrder: true }); };
     if (items.length === 0) {
-      grid.innerHTML = `<div class="empty-state compact" style="grid-column:1/-1">${t("empty_no_data")}</div>`;
+      grid.innerHTML = `<div class="empty-state compact" style="grid-column:1/-1">${t("empty_no_data")}</div>${addTile}`;
+      bindAdd();
       return;
     }
-    grid.innerHTML = items.map((g) => {
+    grid.innerHTML = addTile + items.map((g) => {
       const name = g.key ? t(g.key) : g.name;
       const prices = SERVICES_DEFAULT.map((s) => offerPrice(g.id, s.id)).filter((p) => p > 0);
       const minPrice = prices.length ? Math.min(...prices) : 0;
@@ -8111,6 +8118,7 @@ body.auth-locked .top-logout{display:none!important}
         <span type="button" class="pos-tile-other-service" data-other-service="${g.id}">خدمة أخرى</span>
       </button>`;
     }).join("");
+    bindAdd();
     grid.querySelectorAll("[data-cloth]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         if (e.target.closest("[data-other-service]")) return;
@@ -8153,7 +8161,13 @@ body.auth-locked .top-logout{display:none!important}
     updateSummary();
   }
 
-  function priceFor(clothingId, serviceId) { return settings.prices[`${clothingId}_${serviceId}`] || 0; }
+  // سعر الصنف من قائمة الأسعار؛ الصنف الذي أضافه موظف يحمل سعره معه (الموظف لا يعدّل قائمة الأسعار) حتى يعتمده المالك
+  function priceFor(clothingId, serviceId) {
+    const v = settings.prices[`${clothingId}_${serviceId}`];
+    if (v !== undefined && v !== null && v !== "") return Number(v) || 0;
+    const g = customGarments.find((x) => x.id === clothingId);
+    return g && g.prices ? Number(g.prices[serviceId]) || 0 : 0;
+  }
   // سعر الاستعجال للقطعة (غسيل وكي) من قائمة الأسعار: فارغ = ضعف السعر (النسبة في الإعدادات)، 0 = لا خدمة مستعجلة لهذا الصنف
   function urgentFixed(clothingId) { const v = settings.urgentPrices && settings.urgentPrices[clothingId]; return v === undefined || v === null || v === "" ? null : Number(v); }
   const urgentBlocked = (it) => urgentFixed(it.clothingId) === 0;
@@ -11326,7 +11340,7 @@ body.auth-locked .top-logout{display:none!important}
       const isCustom = !g.key;
       return `<tr style="${isActive ? "" : "opacity:.45"}">
         <td><strong>${name}</strong></td>
-        ${SERVICES_DEFAULT.map((s2) => `<td><input type="number" step="0.001" min="0" value="${settings.prices[`${g.id}_${s2.id}`] ?? 0}" data-price="${g.id}_${s2.id}" style="width:80px" /></td>`).join("")}
+        ${SERVICES_DEFAULT.map((s2) => `<td><input type="number" step="0.001" min="0" value="${settings.prices[`${g.id}_${s2.id}`] ?? (g.prices && g.prices[s2.id]) ?? 0}" data-price="${g.id}_${s2.id}" style="width:80px" /></td>`).join("")}
         <td><input type="number" step="0.001" min="0" value="${urgentFixed(g.id) ?? ""}" data-urgent-price="${g.id}" placeholder="${priceFor(g.id, "washiron") ? round3(priceFor(g.id, "washiron") * (1 + settings.urgentPercent / 100)).toFixed(3) : "—"}" title="فارغ = تلقائي (ضعف السعر) — 0 = لا خدمة مستعجلة" style="width:80px" /></td>
         <td style="text-align:center"><input type="checkbox" data-garment-active="${g.id}" ${isActive ? "checked" : ""} /></td>
         <td>${isCustom ? `<button class="mini-btn danger-mini" data-del-garment="${g.id}">حذف</button>` : ""}</td>
@@ -11473,34 +11487,49 @@ body.auth-locked .top-logout{display:none!important}
   }
   document.getElementById("addDiscountCodeBtn")?.addEventListener("click", () => openDiscountCodeForm(null));
 
-  document.getElementById("addCustomGarmentBtn").addEventListener("click", () => {
+  // إضافة صنف جديد: من الإعدادات (المالك/المدير) أو من شاشة الطلب (موظف لديه صلاحية «إضافة صنف جديد»).
+  // السعر يُحفظ مع الصنف نفسه، ومن يملك تعديل الأسعار يُحفظ أيضاً في قائمة الأسعار. لا يمكن للموظف تعديل صنف موجود.
+  function openAddGarmentForm(o) {
+    o = o || {};
+    if (!can("add_garment") && !can("edit_pricing")) { denied(); return; }
+    const en = lang !== "ar";
     openQuickForm({
-      title: "منتج جديد", sub: "أضف صنفاً غير موجود بالقائمة الرسمية",
+      title: en ? "New item" : "منتج جديد", sub: en ? "Add an item that is not in the official list" : "أضف صنفاً غير موجود بالقائمة الرسمية",
       fields: [
-        { id: "name", label: "اسم الصنف", type: "text" },
-        { id: "cat", label: "التصنيف", type: "select", value: "men", options: [
-          { value: "men", label: "رجالي" }, { value: "women", label: "نسائي" }, { value: "home", label: "مفروشات ومنزلي" },
+        { id: "name", label: en ? "Item name" : "اسم الصنف", type: "text", value: o.name || "" },
+        { id: "cat", label: en ? "Category" : "التصنيف", type: "select", value: o.cat || "men", options: [
+          { value: "men", label: en ? "Men" : "رجالي" }, { value: "women", label: en ? "Women" : "نسائي" }, { value: "home", label: en ? "Home & bedding" : "مفروشات ومنزلي" },
         ] },
-        { id: "iron", label: "سعر الكي (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
-        { id: "wash", label: "سعر الغسيل (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
-        { id: "washiron", label: "سعر الغسيل والكي (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
-        { id: "dryclean", label: "سعر الغسيل الجاف (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
+        { id: "iron", label: en ? "Iron price (BHD)" : "سعر الكي (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
+        { id: "wash", label: en ? "Wash price (BHD)" : "سعر الغسيل (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
+        { id: "washiron", label: en ? "Wash & iron price (BHD)" : "سعر الغسيل والكي (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
+        { id: "dryclean", label: en ? "Dry-clean price (BHD)" : "سعر الغسيل الجاف (د.ب)", type: "number", step: "0.001", value: 0, min: 0 },
       ],
       onSubmit: (v) => {
-        if (!v.name) { toast("أدخل اسم الصنف"); return false; }
+        const name = String(v.name || "").trim().slice(0, 60);
+        if (!name) { toast(en ? "Enter the item name" : "أدخل اسم الصنف"); return false; }
+        const norm = (x) => String(x || "").trim().toLowerCase();
+        if (allGarments().some((g) => norm(g.key ? t(g.key) : g.name) === norm(name) || norm(g.name) === norm(name))) { toast(en ? "This item already exists — search for it in the list" : "هذا الصنف موجود — ابحث عنه في القائمة"); return false; }
+        const prices = {};
+        ["iron", "wash", "washiron", "dryclean"].forEach((sv) => { const p = round3(Number(normDigits(v[sv])) || 0); if (p > 0) prices[sv] = p; });
+        if (!Object.keys(prices).length) { toast(en ? "Enter at least one price" : "أدخل سعراً واحداً على الأقل"); return false; }
+        if (Object.values(prices).some((p) => p > 50)) { toast(en ? "Price looks too high — check it" : "السعر كبير جداً — تأكد منه"); return false; }
         const id = "custom_" + uid().slice(0, 8);
-        customGarments.push({ id, name: v.name, cat: v.cat, icon: "🧺" });
+        customGarments.push({ id, name, cat: v.cat, icon: "🧺", prices, addedBy: me ? me.name : "", addedById: me ? me.id : "", addedAt: new Date().toISOString() });
         save("l997_custom_garments", customGarments);
-        if (v.iron > 0) settings.prices[`${id}_iron`] = round3(v.iron);
-        if (v.wash > 0) settings.prices[`${id}_wash`] = round3(v.wash);
-        if (v.washiron > 0) settings.prices[`${id}_washiron`] = round3(v.washiron);
-        if (v.dryclean > 0) settings.prices[`${id}_dryclean`] = round3(v.dryclean);
+        if (can("edit_pricing")) Object.entries(prices).forEach(([sv, p]) => { settings.prices[`${id}_${sv}`] = p; });
+        const SVN = { iron: "كي", wash: "غسيل", washiron: "غسيل وكي", dryclean: "غسيل جاف" };
+        const priceTxt = Object.entries(prices).map(([sv, p]) => `${SVN[sv] || sv} ${money(p)}`).join("، ");
+        logActivity(`➕ إضافة صنف جديد «${name}» — ${priceTxt}${o.fromOrder ? " (من شاشة الطلب)" : ""}`);
         persistAll();
-        renderSettingsPage();
-        toast("تم إضافة المنتج");
+        if (document.getElementById("page-settings")?.classList.contains("active")) renderSettingsPage();
+        if (document.getElementById("posProductGrid")) { const ps = document.getElementById("posProductSearch"); if (ps && o.fromOrder) ps.value = ""; renderProductGrid(); }
+        toast(en ? "Item added ✓" : "تم إضافة الصنف ✓");
+        if (o.fromOrder) setTimeout(() => openQuickAdd(id), 200);
       },
     });
-  });
+  }
+  document.getElementById("addCustomGarmentBtn").addEventListener("click", () => openAddGarmentForm({}));
 
   function savePrices() {
     if (!can("edit_pricing")) { denied(); return; }

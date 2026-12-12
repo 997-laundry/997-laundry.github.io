@@ -842,3 +842,6 @@ body.auth-locked .top-logout{display:none!important}
 .pkg-split{display:flex;gap:8px;align-items:flex-start;margin:8px 0;padding:8px 10px;border:1px dashed var(--border);border-radius:12px;cursor:pointer;font-size:13px}
 .pkg-split.on{border-style:solid;border-color:var(--primary);background:var(--panel-soft)}
 .pkg-split small{display:block;color:var(--muted);font-weight:600;margin-top:2px}
+.pos-tile-add{border:2px dashed var(--blue,#2f8eb8);background:#f4f9fd;box-shadow:none}
+.pos-tile-add .pos-tile-icon{font-size:34px;font-weight:800;color:var(--blue,#2f8eb8);line-height:40px}
+.pos-tile-add .pos-tile-price{color:var(--muted,#6b7c8f)}

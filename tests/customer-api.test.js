@@ -187,3 +187,13 @@ test("sessions renew while the app is used: home hands back a fresh year-long to
   assert.ok(exp > Date.now() + 360 * 86400e3, "for a year");
   assert.equal((await call(handle, w, { action: "home", token: h2.body.renew })).status, 200);
 });
+
+test("catalog: an item a staff member added carries its own price; the owner's price list wins when set", async () => {
+  const handle = await load(), w = world();
+  w.recs.push({ shop_id: SHOP, deleted: false, collection: "custom_garments", record_id: "custom_a1", data: { id: "custom_a1", name: "دشداشة أطفال", cat: "men", prices: { washiron: 0.3, iron: 0.15 } } });
+  w.recs.push({ shop_id: SHOP, deleted: false, collection: "custom_garments", record_id: "custom_b2", data: { id: "custom_b2", name: "شماغ", cat: "men", prices: { iron: 0.2 } } });
+  w.recs[0].data.prices.custom_b2_iron = 0.25;
+  const r = await call(handle, w, { action: "catalog" });
+  assert.deepEqual(r.body.items.find((x) => x.id === "custom_a1").prices, { washiron: 0.3, iron: 0.15 });
+  assert.deepEqual(r.body.items.find((x) => x.id === "custom_b2").prices, { iron: 0.25 });
+});

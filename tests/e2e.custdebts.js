@@ -16,7 +16,7 @@ function check(name, cond, detail) {
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ timezoneId: "Asia/Bahrain", viewport: { width: 1280, height: 900 } })).newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => errors.push(e.message)); globalThis.__errs = errors;
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await page.addInitScript(() => { window.open = () => ({ closed: false }); window.print = () => {}; });
   await require("./fixed-prices")(page); // shirt wash & iron 0.200
@@ -122,6 +122,11 @@ function check(name, cond, detail) {
   await nav("access"); await page.click("#accessAddUserBtn");
   await page.fill("#qf_name", "Worker"); await page.selectOption("#qf_role", "worker"); await page.fill("#qf_username", "worker1");
   const tmp = await page.inputValue("#qf_password"); await submit(); await later(); await closeAll();
+  /* the owner lets this one worker add new items (like Yaseen): Pages & permissions → «إضافة صنف جديد» = allow */
+  check("workers can't add new items by default", !(await page.isChecked('[data-perm="add_garment"][data-role="worker"]')));
+  const wk = (await ls("l997_employees") || []).find((e) => e.username === "worker1") || (await page.evaluate(() => (window.L997Enterprise.data.employees || []).find((e) => e.username === "worker1")));
+  await page.click(`[data-uact="perms"][data-id="${wk.id}"]`); await wait(200);
+  await page.selectOption("#qf_p_add_garment", "allow"); await submit(); await closeAll();
   await page.click("#logoutBtn"); await wait(300);
   await page.fill("#au_user", "worker1"); await page.fill("#au_pass", tmp); await page.click("#au_form button[type=submit]");
   await page.waitForSelector("#au_pw2"); await wait(150); await page.fill("#au_pw", WPW); await page.fill("#au_pw2", WPW); await page.click("#au_form button[type=submit]");
@@ -130,6 +135,24 @@ function check(name, cond, detail) {
   check("worker has no home page and no balances page in the menu", !(await page.isVisible('.nav-item[data-page="dashboard"]')) && !(await page.isVisible('.nav-item[data-page="balances"]')));
   await page.evaluate(() => document.querySelector('.nav-item[data-page="dashboard"]').click()); await wait(200);
   check("…and cannot open the home page another way", !(await page.evaluate(() => document.getElementById("page-dashboard").classList.contains("active"))));
+  /* worker with the permission adds an item that is not in the list, straight from the order screen */
+  await page.fill("#posProductSearch", "دشداشة أطفال"); await wait(200);
+  check("worker with the permission sees «أضف …» on the order screen when an item isn't found", await page.isVisible("#posAddGarment") && /دشداشة أطفال/.test(await page.textContent("#posAddGarment")));
+  await page.click("#posAddGarment"); await wait(200);
+  check("…the new-item form opens with the name filled in", (await page.inputValue("#qf_name")) === "دشداشة أطفال");
+  await submit();
+  check("…a price is required", await page.isVisible("#quickFormSubmitBtn"));
+  await page.fill("#qf_washiron", "0.3"); await page.fill("#qf_iron", "0.15"); await submit(); await wait(400);
+  const kid = (await ls("l997_custom_garments")).find((g) => g.name === "دشداشة أطفال");
+  check("…the item is saved with its own prices and who added it (the price list itself is untouched)", kid && kid.prices.washiron === 0.3 && kid.prices.iron === 0.15 && kid.addedBy === "Worker" && !(await ls("l997_settings")).prices[`${kid.id}_washiron`], JSON.stringify(kid));
+  check("…and the service window opens to add it to the order", await page.evaluate(() => document.getElementById("quickAddDialog").open));
+  await closeAll(); await page.fill("#posProductSearch", ""); await page.evaluate(() => document.getElementById("posProductSearch").dispatchEvent(new Event("input")));
+  await page.click(`#posProductGrid [data-cloth="${kid.id}"]`); await wait(300);
+  check("…tapping it adds it to the cart at its price", /0\.300/.test(await page.textContent("#orderItemsBody")), (await page.textContent("#orderItemsBody")).slice(0, 120));
+  await page.fill("#posProductSearch", "ثوب"); await page.evaluate(() => document.getElementById("posProductSearch").dispatchEvent(new Event("input"))); await wait(150);
+  await page.click("#posAddGarment"); await page.fill("#qf_name", "ثوب"); await page.fill("#qf_iron", "0.1"); await submit();
+  check("…an item that already exists can't be added twice", await page.isVisible("#quickFormSubmitBtn"));
+  await closeAll(); await page.fill("#posProductSearch", "");
   await nav("customers"); await page.selectOption("#customerFilter", "owes"); await wait(200);
   check("worker can see who owes money on the customers page", (await page.$$("#customersBody tr")).length === 3);
   const c1 = (await ls("l997_customers")).find((c) => c.name === "Old Debt");
@@ -148,4 +171,4 @@ function check(name, cond, detail) {
   await browser.close();
   console.log(failures ? `\n${failures} check(s) FAILED` : "\nALL CUSTOMER-DEBT CHECKS PASSED");
   process.exit(failures ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(2); });
+})().catch((e) => { console.error(e); console.error("page errors:", (globalThis.__errs || []).join(" | ")); process.exit(2); });

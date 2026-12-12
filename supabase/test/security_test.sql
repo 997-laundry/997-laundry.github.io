@@ -129,6 +129,9 @@ select t.refused('worker cannot change a ledger amount', $q$update public.record
 select t.refused('worker cannot set an opening balance', $q$update public.records set data = jsonb_set(data, '{openingBalance}', '100') where record_id = 'c1'$q$);
 select t.refused('worker cannot change a sold package''s pieces', $q$update public.records set data = jsonb_set(data, '{totalPieces}', '99') where record_id = 'cp1'$q$);
 select t.rows('worker can consume package pieces', $q$update public.records set data = jsonb_set(data, '{remainingPieces}', '8') where record_id = 'cp1'$q$, 1);
+select t.rows('worker adds a new item with its own price', $q$insert into public.records (shop_id, collection, record_id, data) select id, 'custom_garments', 'custom_k1', '{"id":"custom_k1","name":"Kids thobe","prices":{"washiron":0.3}}' from public.shops$q$, 1);
+select t.refused('worker cannot change an existing item (price)', $q$update public.records set data = jsonb_set(data, '{prices,washiron}', '0.01') where record_id = 'custom_k1'$q$);
+select t.refused('worker cannot remove an item', $q$update public.records set deleted = true where record_id = 'custom_k1'$q$);
 select t.refused('worker cannot delete records', $q$delete from public.records where record_id = 'o1'$q$);
 select t.refused('worker cannot wipe the table', 'truncate public.records');
 select t.refused('worker cannot mark records removed', $q$update public.records set deleted = true where record_id = 'o2'$q$);

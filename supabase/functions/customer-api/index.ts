@@ -116,7 +116,9 @@ async function sessionFor(env, D, shop, phone, name) {
 
 /* ===================== public data: prices, packages, delivery policy ===================== */
 function catalog(settings, profile, garments, lang) {
-  const prices = settings.prices || {}, active = settings.garmentActive || {}, svcOn = settings.serviceActive || {};
+  // an item added by staff carries its own prices until the owner sets them in the price list (the price list wins)
+  const own = {}; (garments || []).forEach((g) => { if (g && g.id && g.prices) Object.entries(g.prices).forEach(([sv, v]) => { own[`${g.id}_${sv}`] = v; }); });
+  const prices = { ...own, ...(settings.prices || {}) }, active = settings.garmentActive || {}, svcOn = settings.serviceActive || {};
   const on = (s) => (svcOn[s] !== undefined ? svcOn[s] !== false : s !== "wash");
   const names = { ...CATALOG }, cats = {};
   (garments || []).forEach((g) => { if (g && g.id && g.active !== false) { names[g.id] = [g.name || g.id, g.nameEn || g.name || g.id]; cats[g.id] = g.cat || ""; } });

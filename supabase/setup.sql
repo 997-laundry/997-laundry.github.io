@@ -98,7 +98,7 @@ insert into public.collection_rules (collection, read_roles, write_roles) values
   ('activity',           '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('audit',              '{owner,manager,accountant}',        '{owner,manager,accountant,worker}'),
   ('settings',           '{owner,manager,accountant,worker}', '{owner,manager}'),
-  ('custom_garments',    '{owner,manager,accountant,worker}', '{owner,manager}'),
+  ('custom_garments',    '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('profile',            '{owner,manager,accountant,worker}', '{owner,manager}'),
   ('branches',           '{owner,manager,accountant,worker}', '{owner,manager}'),
   ('perm_matrix',        '{owner,manager,accountant,worker}', '{owner,manager}'),
@@ -255,6 +255,9 @@ begin
     end if;
   elsif p_collection = 'customer_packages' and p_role = 'worker' and o is not null then
     if jdiff(o, n, array['totalPieces', 'price', 'customerId', 'purchasedAt']) then raise exception 'workers cannot change a sold package'; end if;
+  elsif p_collection = 'custom_garments' and not trusted then
+    -- staff with the "add a new item" permission may add an item (with its own prices) but never change or remove one
+    if o is not null and o is distinct from n then raise exception 'only the owner or a manager can change an existing item'; end if;
   elsif p_collection = 'sessions' and not trusted then
     -- staff write only their own login sessions; a session ended or revoked by the owner/manager cannot be reopened
     if coalesce(n ->> 'uid', '') <> coalesce(auth.uid()::text, '-') then raise exception 'a session belongs to its own user'; end if;
@@ -291,7 +294,7 @@ begin
   if old.collection = 'audit' then raise exception 'audit entries cannot be changed'; end if;
   -- core business records can only be removed by the owner or a manager (others: anyone who may write them)
   if new.deleted and not old.deleted
-     and old.collection in ('orders', 'customers', 'ledger', 'customer_packages', 'closures', 'payroll')
+     and old.collection in ('orders', 'customers', 'ledger', 'customer_packages', 'closures', 'payroll', 'custom_garments')
      and public.member_role(old.shop_id) not in ('owner', 'manager') then
     raise exception 'only the owner or a manager can remove records';
   end if;
