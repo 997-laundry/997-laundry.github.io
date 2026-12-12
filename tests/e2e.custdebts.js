@@ -102,6 +102,22 @@ function check(name, cond, detail) {
   check("the deleted customer's number can be used again", (await ls("l997_customers")).some((c) => c.name === "New Again" && /37663707$/.test(c.phone)));
   await closeAll();
 
+  /* 2.000 added to a customer's balance by mistake (old entry, can't be reversed any more) → «تصحيح الرصيد» in the customer file */
+  const na0 = (await ls("l997_customers")).find((c) => c.name === "New Again");
+  await page.evaluate((id) => { const cs = JSON.parse(localStorage.getItem("l997_customers")); const c = cs.find((x) => x.id === id); c.balance = 2; localStorage.setItem("l997_customers", JSON.stringify(cs));
+    const l = JSON.parse(localStorage.getItem("l997_ledger") || "[]"); l.unshift({ id: "old-credit", customerId: id, type: "credit", amount: 2, balanceAfter: 2, method: "cash", note: "Choose wrong item", at: "2026-11-08T14:58:21.600Z" }); localStorage.setItem("l997_ledger", JSON.stringify(l)); }, na0.id);
+  await page.reload(); await page.waitForSelector("body:not(.auth-locked)"); await wait(400); await closeAll();
+  await page.evaluate((id) => window.openCustomerProfile997(id), na0.id); await wait(200);
+  check("owner sees «تصحيح الرصيد» in the customer file", await page.isVisible("#cpAdjust"));
+  await page.click("#cpAdjust"); await wait(200);
+  check("…it opens on «تسوية بالنقص» with the 2.000 filled in", (await page.inputValue("#qf_type")) === "adj_minus" && Number(await page.inputValue("#qf_amount")) === 2);
+  await submit();
+  check("…a reason is required", (await page.isVisible("#quickFormSubmitBtn")) && (await ls("l997_customers")).find((c) => c.id === na0.id).balance === 2);
+  await page.fill("#qf_note", "أُضيف بالخطأ"); await submit(); await wait(200);
+  const after = (await ls("l997_customers")).find((c) => c.id === na0.id), adj = (await ls("l997_ledger"))[0];
+  check("…balance back to 0.000, recorded as a correction with no cash and the reason", after.balance === 0 && adj.type === "adjustment" && adj.amount === -2 && !adj.method && adj.note === "أُضيف بالخطأ", JSON.stringify(adj));
+  await closeAll();
+
   /* worker */
   await nav("access"); await page.click("#accessAddUserBtn");
   await page.fill("#qf_name", "Worker"); await page.selectOption("#qf_role", "worker"); await page.fill("#qf_username", "worker1");
@@ -123,6 +139,7 @@ function check(name, cond, detail) {
   const na = (await ls("l997_customers")).find((c) => c.name === "New Again");
   await closeAll(); await page.evaluate((id) => window.openCustomerProfile997(id), na.id); await wait(200);
   check("worker: no delete button even for a customer with no history", !(await page.isVisible("#cpDelete")));
+  check("worker: no «تصحيح الرصيد» (balance corrections are for managers)", !(await page.isVisible("#cpAdjust")));
   await closeAll();
   await page.reload(); await page.waitForSelector("body:not(.auth-locked)"); await wait(400);
   check("after refresh the worker is still not on the home page", !(await page.evaluate(() => document.getElementById("page-dashboard").classList.contains("active"))));

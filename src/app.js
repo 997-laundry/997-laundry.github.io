@@ -6314,6 +6314,7 @@
           ${can("edit_pricing") && (settings.discountCodes || []).some(codeRestricted) ? `<button class="secondary-btn" type="button" id="cpCodes">🏷 ${en ? "Discount codes" : "أكواد الخصم"}</button>` : ""}
           ${settings.packageDefs.length ? `<button class="secondary-btn" type="button" id="cpSellPkg">🎟 ${en ? "Sell package" : "بيع باقة"}</button>` : ""}
           ${can("balance_tx") ? `<button class="secondary-btn" type="button" id="cpSettle">${cs.debt > 0 ? L.settle : en ? "💵 Add deposit" : "💵 إيداع رصيد"}</button>` : ""}
+          ${can("balance_adjust") ? `<button class="ghost-btn" type="button" id="cpAdjust">✏️ ${en ? "Correct balance" : "تصحيح الرصيد"}</button>` : ""}
           ${cs.totalOwed > 0 ? `<button class="whatsapp-btn" type="button" id="cpRemind">${L.wa}</button>` : ""}
           ${cs.totalOwed > 0 && (bpCfg().number || bpCfg().iban || bpCfg().qr) ? `<button class="secondary-btn" type="button" id="cpPayInfo">💳 ${en ? "Send BenefitPay details" : "إرسال طريقة الدفع (BenefitPay)"}</button>` : ""}
           ${can("view_balances") ? `<button class="ghost-btn" type="button" id="cpStatement">${L.stmt}</button>` : ""}
@@ -6326,6 +6327,8 @@
     q("closeCustomerProfile").onclick = () => customerProfileDialog.close();
     q("cpNewOrder").onclick = () => { customerProfileDialog.close(); openPage("new-order"); selectCustomerForOrder(c, true); };
     if (q("cpSettle")) q("cpSettle").onclick = () => balTxForm({ custId: c.id, type: "credit", amount: cs.debt > 0 ? cs.debt : "", note: "", onDone: renderCustomerProfile });
+    // تصحيح رصيد أُضيف أو خُصم بالخطأ (بدون نقد) — يُسجَّل في السجل مع السبب، وصلاحية «تعديل الأرصدة» فقط
+    if (q("cpAdjust")) q("cpAdjust").onclick = () => balTxForm({ custId: c.id, type: round3(c.balance) > 0 ? "adj_minus" : "adj_plus", amount: round3(c.balance) > 0 ? round3(c.balance) : "", note: "", onDone: renderCustomerProfile });
     if (q("cpRemind")) q("cpRemind").onclick = () => sendDueReminder(c);
     if (q("cpPayInfo")) q("cpPayInfo").onclick = () => sendPayInfo(c, cs.totalOwed, "");
     if (q("cpDelete")) q("cpDelete").onclick = () => deleteCustomer(c.id);
