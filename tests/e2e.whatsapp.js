@@ -67,7 +67,7 @@ const CATALOG = Number((/const CATALOG_VERSION = (\d+)/.exec(fs.readFileSync(pat
   const title = await promptTitle();
   check("ready prompt says what is still owed (not 'payment confirmed')", /متبقي 0\.600/.test(title), title.slice(0, 120));
   await submit(); m = await last();
-  check("ready message: paid 0.400, remaining 0.600", /المدفوع: 0\.400/.test(m.text) && /المتبقي: 0\.600/.test(m.text), m.text);
+  check("ready message: paid 0.400, remaining 0.600", /المدفوع: 0\.400/.test(m.text) && /المتبقي: 0\.600/.test(m.text) && !/كل الطلبات/.test(m.text), m.text);
   check("ready message: shop open 24 hours", /المحل مفتوح 24 ساعة/.test(m.text), m.text);
 
   /* 3) customer pays 0.300 of the remaining from the customer file → payment message, clear balance wording */
@@ -76,7 +76,7 @@ const CATALOG = Number((/const CATALOG_VERSION = (\d+)/.exec(fs.readFileSync(pat
   await page.click("#cpSettle"); await page.fill("#qf_amount", "0.3"); await submit(); await wait(200);
   m = await last();
   check("payment message: 'received your payment 0.300' (not 'added to your balance')", /استلمنا دفعتك 0\.300/.test(m.text) && !/إضافة/.test(m.text), m.text);
-  check("…and the balance in words: 'remaining on you 0.300' (no minus sign)", /المتبقي عليك: 0\.300/.test(m.text) && !/-0\.300/.test(m.text), m.text);
+  check("…and the balance in words: 'remaining on you 0.300' (no minus sign)", /المتبقي عليك \(إجمالي كل الطلبات\): 0\.300/.test(m.text) && !/-0\.300/.test(m.text), m.text);
 
   /* 4) reminder from the customer file: lines add up to the total */
   await closeAll(); await page.evaluate((id) => window.openCustomerProfile997(id), cust.id); await wait(200);
@@ -99,6 +99,7 @@ const CATALOG = Number((/const CATALOG_VERSION = (\d+)/.exec(fs.readFileSync(pat
   await openOrder(o2.id); await page.click("#advanceStatusBtn"); await page.selectOption("#qf_method", "later"); await submit();
   await sendPrompt(); m = await last();
   check("pay-on-pickup ready message: amount due 0.800", /المبلغ المستحق: 0\.800/.test(m.text), m.text);
+  check("…plus the customer's full remaining on all orders 1.100 (old 0.300 + this 0.800)", /إجمالي المتبقي على حسابك \(كل الطلبات\): 1\.100/.test(m.text), m.text);
   await closeAll(); await page.evaluate((id) => window.openCustomerProfile997(id), cust.id); await wait(200);
   await page.click("#cpRemind"); m = await last();
   check("reminder lists both orders and the total 1.100 (0.300 + 0.800 ready for pickup)", /#0+1: 0\.300/.test(m.text) && /#0+2: 0\.800 د\.ب \(جاهز للاستلام\)/.test(m.text) && /1\.100/.test(m.text), m.text);

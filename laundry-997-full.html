@@ -8680,6 +8680,9 @@ body.auth-locked .top-logout{display:none!important}
       ? (d.before ? `💵 Before discount: ${d.before}\n🏷 Discount: −${d.discount}\n🧾 Final total: ${d.total}` : `🧾 Total: ${d.total}`)
       : L === "ur" ? (d.before ? `💵 رعایت سے پہلے: ${d.before}\n🏷 رعایت: −${d.discount}\n🧾 کل رقم: ${d.total}` : `🧾 کل رقم: ${d.total}`)
       : (d.before ? `💵 المبلغ قبل الخصم: ${d.before}\n🏷 قيمة الخصم: −${d.discount}\n🧾 الإجمالي بعد الخصم: ${d.total}` : `🧾 الإجمالي: ${d.total}`));
+    // إجمالي المتبقي على حساب العميل (كل طلباته + أي رصيد سابق) — يظهر فقط إذا كان أكثر من مستحق هذا الطلب
+    const ACCT = (L) => (!(d.acct > 0) ? "" : L === "en" ? `\n📌 Total remaining on your account (all orders): ${money(d.acct)}`
+      : L === "ur" ? `\n📌 آپ کے اکاؤنٹ پر کل باقی (تمام آرڈرز): ${money(d.acct)}` : `\n📌 إجمالي المتبقي على حسابك (كل الطلبات): ${money(d.acct)}`);
     const M = {
       received: {
         ar: () => `هلا والله ${n} 🌸\nاستلمنا ملابسك وهي الحين بين أيادٍ أمينة 🧺✨\n\n🧾 رقم الطلب: #${d.number}\n👕 عدد القطع: ${d.pieces}\n${d.covered ? "💰 قيمة الطلب: مغطاة بالكامل من الباقة 🎟" : BILL("ar")}${d.expected ? `\n⏰ موعد الجاهزية المتوقع: ${d.expected}` : ""}${d.urgent ? "\n⚡ طلبك مستعجل — بنخلصه لك بأسرع وقت" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nبنرسل لك رسالة أول ما يجهز إن شاء الله 😊\n📱 تابع طلبك وباقتك من تطبيقنا: ${APP_LINK}\n${SIGN.ar}`,
@@ -8687,9 +8690,9 @@ body.auth-locked .top-logout{display:none!important}
         ur: () => `السلام علیکم ${n} 🌸\nآپ کے کپڑے ہمیں موصول ہو گئے ہیں — بالکل محفوظ ہاتھوں میں 🧺✨\n\n🧾 آرڈر نمبر: #${d.number}\n👕 قطعات: ${d.pieces}\n${d.covered ? "💰 آرڈر کی قیمت: مکمل طور پر پیکیج سے 🎟" : BILL("ur")}${d.expected ? `\n⏰ متوقع تیاری: ${d.expected}` : ""}${d.urgent ? "\n⚡ فوری آرڈر — جلد از جلد تیار کریں گے" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}\n\nتیار ہوتے ہی آپ کو پیغام بھیج دیں گے 😊\n${SIGN.ur}`,
       },
       ready: {
-        ar: () => `بشارة حلوة يا ${n} 🎉\nطلبك رقم #${d.number} جاهز ومرتب بانتظارك 👔✨ (يلمع لين يحسبونه جديد 😄)\n\n👕 عدد القطع: ${d.pieces}\n${BILL("ar") ? BILL("ar") + "\n" : ""}${d.due > 0 ? `${d.paid > 0 ? `✅ المدفوع: ${d.paidTxt}\n📌 المتبقي: ${d.dueTxt}` : `💰 المبلغ المستحق: ${d.dueTxt}`}\n💳 الدفع نقداً أو بالبطاقة أو Benefit Pay عند الاستلام${bpLine("ar", d.number) ? `\n${bpLine("ar", d.number)}` : ""}${d.credit > 0 ? `\n💙 لك رصيد لدينا ${d.creditTxt} — نقدر نخصم منه` : ""}` : `✅ مدفوع بالكامل — ما عليك إلا تشرفنا وتستلم`}\n\n${d.dlv ? `🚚 بنوصله لبيتك قريباً، وبنبلغك أول ما يطلع المندوب 🛵` : "نتشرف بزيارتك في أي وقت — المحل مفتوح 24 ساعة 🕐"}\n${SIGN.ar}`,
-        en: () => `Great news, ${n} 🎉\nYour order #${d.number} is ready and waiting for you 👔✨ (crisp enough to pass for brand new 😄)\n\n👕 Pieces: ${d.pieces}\n${BILL("en") ? BILL("en") + "\n" : ""}${d.due > 0 ? `${d.paid > 0 ? `✅ Paid: ${d.paidTxt}\n📌 Remaining: ${d.dueTxt}` : `💰 Amount due: ${d.dueTxt}`}\n💳 Pay by cash, card or Benefit Pay on pickup${bpLine("en", d.number) ? `\n${bpLine("en", d.number)}` : ""}${d.credit > 0 ? `\n💙 You have ${d.creditTxt} credit with us — we can use it` : ""}` : `✅ Fully paid — just drop by and collect`}\n\n${d.dlv ? "🚚 We'll deliver it to your home soon and let you know when the driver is on the way 🛵" : "Come by anytime — we're open 24 hours 🕐"}\n${SIGN.en}`,
-        ur: () => `خوشخبری ${n} 🎉\nآپ کا آرڈر #${d.number} تیار ہے اور آپ کا منتظر ہے 👔✨\n\n👕 قطعات: ${d.pieces}\n${BILL("ur") ? BILL("ur") + "\n" : ""}${d.due > 0 ? `${d.paid > 0 ? `✅ ادا شدہ: ${d.paidTxt}\n📌 باقی: ${d.dueTxt}` : `💰 واجب الادا رقم: ${d.dueTxt}`}\n💳 وصولی پر نقد، کارڈ یا Benefit Pay سے ادائیگی کریں${d.credit > 0 ? `\n💙 آپ کا بیلنس ${d.creditTxt} ہے — اس سے کٹوتی ہو سکتی ہے` : ""}` : `✅ مکمل ادائیگی ہو چکی — بس تشریف لائیں اور وصول کریں`}\n\nکسی بھی وقت تشریف لائیں — ہم 24 گھنٹے کھلے ہیں 🕐\n${SIGN.ur}`,
+        ar: () => `بشارة حلوة يا ${n} 🎉\nطلبك رقم #${d.number} جاهز ومرتب بانتظارك 👔✨ (يلمع لين يحسبونه جديد 😄)\n\n👕 عدد القطع: ${d.pieces}\n${BILL("ar") ? BILL("ar") + "\n" : ""}${d.due > 0 ? `${d.paid > 0 ? `✅ المدفوع: ${d.paidTxt}\n📌 المتبقي: ${d.dueTxt}` : `💰 المبلغ المستحق: ${d.dueTxt}`}\n💳 الدفع نقداً أو بالبطاقة أو Benefit Pay عند الاستلام${bpLine("ar", d.number) ? `\n${bpLine("ar", d.number)}` : ""}${d.credit > 0 ? `\n💙 لك رصيد لدينا ${d.creditTxt} — نقدر نخصم منه` : ""}` : `✅ مدفوع بالكامل — ما عليك إلا تشرفنا وتستلم`}${ACCT("ar")}\n\n${d.dlv ? `🚚 بنوصله لبيتك قريباً، وبنبلغك أول ما يطلع المندوب 🛵` : "نتشرف بزيارتك في أي وقت — المحل مفتوح 24 ساعة 🕐"}\n${SIGN.ar}`,
+        en: () => `Great news, ${n} 🎉\nYour order #${d.number} is ready and waiting for you 👔✨ (crisp enough to pass for brand new 😄)\n\n👕 Pieces: ${d.pieces}\n${BILL("en") ? BILL("en") + "\n" : ""}${d.due > 0 ? `${d.paid > 0 ? `✅ Paid: ${d.paidTxt}\n📌 Remaining: ${d.dueTxt}` : `💰 Amount due: ${d.dueTxt}`}\n💳 Pay by cash, card or Benefit Pay on pickup${bpLine("en", d.number) ? `\n${bpLine("en", d.number)}` : ""}${d.credit > 0 ? `\n💙 You have ${d.creditTxt} credit with us — we can use it` : ""}` : `✅ Fully paid — just drop by and collect`}${ACCT("en")}\n\n${d.dlv ? "🚚 We'll deliver it to your home soon and let you know when the driver is on the way 🛵" : "Come by anytime — we're open 24 hours 🕐"}\n${SIGN.en}`,
+        ur: () => `خوشخبری ${n} 🎉\nآپ کا آرڈر #${d.number} تیار ہے اور آپ کا منتظر ہے 👔✨\n\n👕 قطعات: ${d.pieces}\n${BILL("ur") ? BILL("ur") + "\n" : ""}${d.due > 0 ? `${d.paid > 0 ? `✅ ادا شدہ: ${d.paidTxt}\n📌 باقی: ${d.dueTxt}` : `💰 واجب الادا رقم: ${d.dueTxt}`}\n💳 وصولی پر نقد، کارڈ یا Benefit Pay سے ادائیگی کریں${d.credit > 0 ? `\n💙 آپ کا بیلنس ${d.creditTxt} ہے — اس سے کٹوتی ہو سکتی ہے` : ""}` : `✅ مکمل ادائیگی ہو چکی — بس تشریف لائیں اور وصول کریں`}${ACCT("ur")}\n\nکسی بھی وقت تشریف لائیں — ہم 24 گھنٹے کھلے ہیں 🕐\n${SIGN.ur}`,
       },
       delivered: {
         ar: () => `شكراً لك يا ${n} 💐\nتم تسليم طلبك رقم #${d.number} (${arPcs(d.pieces)}) — نتمنى إنها تعجبك وتكون عند حسن ظنك ✨${BILL("ar") ? `\n\n${BILL("ar")}` : ""}${!(d.owed > 0) && !(d.account > 0) ? "\n😎 الكوي علينا والكشخة عليك — وإذا عجبتك خدمتنا علّم ربعك عنّا 💙" : ""}${d.owed > 0 ? `\n\n📌 للتذكير: المتبقي على هذا الطلب ${d.owedTxt}` : ""}${d.account > 0 ? `\n📌 إجمالي المتبقي على حسابك: ${d.accountTxt}` : ""}${d.link ? `\n\n🧾 إيصال طلبك: ${d.link}` : ""}\n\nرأيك يهمنا، وإذا عندك أي ملاحظة لا تتردد تراسلنا 🌷\nننتظرك في طلبك الجاي 😊\n${SIGN.ar}`,
@@ -8727,9 +8730,9 @@ body.auth-locked .top-logout{display:none!important}
         ur: () => `السلام علیکم ${n} 🌷\nہمارے ڈرائیور نے آج ${d.kind === "drop" ? `آپ کا آرڈر #${d.number} پہنچانے` : "آپ کے کپڑے لینے"} کی کوشش کی مگر رابطہ نہ ہو سکا 🙏\n📅 نیا وقت: ${d.when}\n\nکوئی اور وقت مناسب ہو تو یہاں جواب دیں 😊\n${SIGN.ur}`,
       },
       drop_onway: {
-        ar: () => `هلا ${n} 🛵\nطلبك رقم #${d.number} (${arPcs(d.pieces)}) طلع مع المندوب وفي الطريق لبيتك 🚚✨\n${d.due > 0 ? `💰 المبلغ المستحق عند الاستلام: ${d.dueTxt} (نقداً أو Benefit Pay)${bpLine("ar", d.number) ? `\n${bpLine("ar", d.number)}` : ""}` : "✅ مدفوع بالكامل"}\n\nنشوفك على خير 🌷\n${SIGN.ar}`,
-        en: () => `Hi ${n} 🛵\nYour order #${d.number} (${d.pieces} pcs) is out for delivery 🚚✨\n${d.due > 0 ? `💰 Amount due on delivery: ${d.dueTxt} (cash or Benefit Pay)${bpLine("en", d.number) ? `\n${bpLine("en", d.number)}` : ""}` : "✅ Fully paid"}\n\nSee you soon 🌷\n${SIGN.en}`,
-        ur: () => `السلام علیکم ${n} 🛵\nآپ کا آرڈر #${d.number} (${d.pieces} قطعات) ڈیلیوری کے لیے روانہ ہو گیا 🚚✨\n${d.due > 0 ? `💰 وصولی پر واجب الادا: ${d.dueTxt} (نقد یا Benefit Pay)` : "✅ مکمل ادائیگی ہو چکی"}\n\nجلد ملاقات ہوگی 🌷\n${SIGN.ur}`,
+        ar: () => `هلا ${n} 🛵\nطلبك رقم #${d.number} (${arPcs(d.pieces)}) طلع مع المندوب وفي الطريق لبيتك 🚚✨\n${d.due > 0 ? `💰 المبلغ المستحق عند الاستلام: ${d.dueTxt} (نقداً أو Benefit Pay)${bpLine("ar", d.number) ? `\n${bpLine("ar", d.number)}` : ""}` : "✅ مدفوع بالكامل"}${ACCT("ar")}\n\nنشوفك على خير 🌷\n${SIGN.ar}`,
+        en: () => `Hi ${n} 🛵\nYour order #${d.number} (${d.pieces} pcs) is out for delivery 🚚✨\n${d.due > 0 ? `💰 Amount due on delivery: ${d.dueTxt} (cash or Benefit Pay)${bpLine("en", d.number) ? `\n${bpLine("en", d.number)}` : ""}` : "✅ Fully paid"}${ACCT("en")}\n\nSee you soon 🌷\n${SIGN.en}`,
+        ur: () => `السلام علیکم ${n} 🛵\nآپ کا آرڈر #${d.number} (${d.pieces} قطعات) ڈیلیوری کے لیے روانہ ہو گیا 🚚✨\n${d.due > 0 ? `💰 وصولی پر واجب الادا: ${d.dueTxt} (نقد یا Benefit Pay)` : "✅ مکمل ادائیگی ہو چکی"}${ACCT("ur")}\n\nجلد ملاقات ہوگی 🌷\n${SIGN.ur}`,
       },
       package: {
         ar: () => `هلا والله ${n} 🎟\nتم تفعيل باقتك «${d.pkg}» بنجاح ✅\n\n👕 عدد القطع: ${d.pieces}\n🧺 تشمل: ${d.garments}\n💰 قيمة الباقة: ${d.price} (${d.method})${d.bonus ? `\n🎁 هدية الباقة: ${d.bonus}` : ""}${d.rules ? `\n📌 ${d.rules}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nتُخصم القطع تلقائياً من باقتك مع كل طلب، وبنبلغك بالمتبقي في كل مرة 😊\n${SIGN.ar}`,
@@ -8754,6 +8757,18 @@ body.auth-locked .top-logout{display:none!important}
     if (b < 0) return { ar: `المتبقي عليك: ${money(-b)}`, en: `Amount you owe: ${money(-b)}`, ur: `آپ کے ذمے باقی: ${money(-b)}` }[L];
     if (b > 0) return { ar: `رصيدك لدينا: ${money(b)}`, en: `Your credit with us: ${money(b)}`, ur: `ہمارے پاس آپ کا بیلنس: ${money(b)}` }[L];
     return { ar: "حسابك مسدد بالكامل ✅", en: "Your account is fully settled ✅", ur: "آپ کا اکاؤنٹ مکمل طور پر صاف ہے ✅" }[L];
+  }
+  // إجمالي ما على العميل الآن من L997Finance (نفس رقم ملفه وصفحة الأرصدة) — يُرجع 0 إذا لا يزيد عن مستحق هذا الطلب
+  function accountOwedBeyond(c, thisDue) {
+    if (!c || !c.id) return 0;
+    const total = FIN.customerSummary(c, orders, ledger).totalOwed;
+    return total > round3(thisDue || 0) + 0.0005 ? total : 0;
+  }
+  // حالة الحساب بعد الدفع/الإيداع: المتبقي الكامل (الطلبات + الدين) أو الرصيد أو «مسدد»
+  function accountStatusOf(c) {
+    const owed = c && c.id ? FIN.customerSummary(c, orders, ledger).totalOwed : 0;
+    if (owed > 0.0005) { const L = lang === "en" || lang === "ur" ? lang : "ar"; return { ar: `المتبقي عليك (إجمالي كل الطلبات): ${money(owed)}`, en: `Total you still owe (all orders): ${money(owed)}`, ur: `آپ کے ذمے کل باقی (تمام آرڈرز): ${money(owed)}` }[L]; }
+    return balanceStatus(c ? c.balance : 0);
   }
   // تذكير المستحق: نفس الأرقام في ملف العميل وصفحة الأرصدة — الطلبات المستحقة + أي رصيد سابق، ومجموعها = الإجمالي
   function dueReminderData(c) {
@@ -8781,27 +8796,25 @@ body.auth-locked .top-logout{display:none!important}
     // المستحق الفعلي الآن (يشمل أي سداد لاحق)، والمدفوع، ورصيد العميل المسبق إن وُجد
     const due = orderOwedNow(order), paid = order.paymentConfirmed ? round3((Number(order.payment.total) || 0) - due) : 0;
     const credit = !order.paymentConfirmed ? Math.max(0, round3(cust.balance)) : 0;
-    openWhatsApp(cust.phone, waMsg("ready", { ...orderMsgData(order, cust), due, dueTxt: money(due), paid, paidTxt: money(paid), credit, creditTxt: money(credit), dlv: !!(order.delivery && order.delivery.drop) }));
+    openWhatsApp(cust.phone, waMsg("ready", { ...orderMsgData(order, cust), due, dueTxt: money(due), paid, paidTxt: money(paid), credit, creditTxt: money(credit), acct: accountOwedBeyond(cust, due), dlv: !!(order.delivery && order.delivery.drop) }));
   }
   const sendPaymentConfirmationMessage = sendReadyMessage;
   function deliveredText(order, cust, link) {
     const owed = orderOwedNow(order);
-    const accountDebt = round3(Math.max(0, -(Number(cust.balance) || 0)));
-    const account = accountDebt > owed + 0.0005 ? accountDebt : 0;
+    const account = accountOwedBeyond(cust, owed);
     return waMsg("delivered", { ...orderMsgData(order, cust), owed, owedTxt: money(owed), account, accountTxt: money(account), link: link || "" });
   }
   function sendDeliveredMessage(order, cust, withReceipt) {
     if (!cust) return;
     const link = withReceipt ? publishReceipt(order, cust) : "";
     const owed = orderOwedNow(order);
-    const accountDebt = round3(Math.max(0, -(Number(cust.balance) || 0)));
-    const account = accountDebt > owed + 0.0005 ? accountDebt : 0;
+    const account = accountOwedBeyond(cust, owed);
     openWhatsApp(cust.phone, waMsg("delivered", { ...orderMsgData(order, cust), owed, owedTxt: money(owed), account, accountTxt: money(account), link }));
   }
   // kind: payment (سداد دين/طلب) · deposit (إيداع) · refund (استرداد) · debit (خصم) · plus (إضافة)
   function sendBalanceMessage(cust, amount, kind, extra) {
     const x = extra || {};
-    openWhatsApp(cust.phone, waMsg("balance", { name: cust.name, kind: kind || (amount >= 0 ? "plus" : "debit"), amount: money(Math.abs(amount)), orderNo: x.orderNo || "", note: x.note || "", status: balanceStatus(cust.balance) }));
+    openWhatsApp(cust.phone, waMsg("balance", { name: cust.name, kind: kind || (amount >= 0 ? "plus" : "debit"), amount: money(Math.abs(amount)), orderNo: x.orderNo || "", note: x.note || "", status: accountStatusOf(cust) }));
   }
   window.waMsg997 = waMsg;
 
@@ -12249,7 +12262,7 @@ body.auth-locked .top-logout{display:none!important}
       o.delivery.dropStatus = "onway"; o.delivery.onwayAt = new Date().toISOString(); if (!o.delivery.driverId && me) { o.delivery.driver = me.name; o.delivery.driverId = me.id; }
       persistAll(); logActivity(`🛵 الطلب #${o.number} خرج للتوصيل مع ${o.delivery.driver}`);
       const c = custOf(o.customerId), owe = orderOwedNow(o);
-      if (c.phone) openWhatsApp(c.phone, waMsg("drop_onway", { name: c.name, number: o.number, pieces: o.items.reduce((n, it) => n + it.qty, 0), due: owe, dueTxt: money(owe) }));
+      if (c.phone) openWhatsApp(c.phone, waMsg("drop_onway", { name: c.name, number: o.number, pieces: o.items.reduce((n, it) => n + it.qty, 0), due: owe, dueTxt: money(owe), acct: accountOwedBeyond(c, owe) }));
       window.open(navUrl(o.delivery.address), "_blank", "noopener");
       renderDeliveryPage(); updateDeliveryBadge();
     }));
