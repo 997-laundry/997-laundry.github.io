@@ -7,6 +7,7 @@ import { Badge, Btn, Card, Empty, Loading, Logo, Row, Screen, Section, T } from 
 import { OrderCard } from "../../components/OrderCard";
 import { PackageCard } from "../../components/PackageCard";
 import { LoyaltyCard } from "../../components/LoyaltyCard";
+import { OfferBanner } from "../../components/OfferBanner";
 import { C } from "../../lib/theme";
 import { bhToday, dayLabel, money, slotKey } from "../../lib/i18n";
 import { SHOP_WHATSAPP } from "../../lib/config";
@@ -41,6 +42,8 @@ export default function HomeScreen() {
           <Row style={{ justifyContent: "space-between" }}><T w="b" color={C.green}>💙 {t("creditBanner")}</T><T w="x" size={18} color={C.green}>{money(home.credit, lang)}</T></Row>
         </Card>
       ) : null}
+
+      <OfferBanner offers={(catalog && catalog.offers) || []} />
 
       {home.loyalty ? <Pressable onPress={() => router.push("/account")}><LoyaltyCard l={home.loyalty} compact /></Pressable> : null}
 

@@ -27,8 +27,9 @@ function reply(body) {
     case "catalog": return { shop: { nameAr: "مغسلة 997", nameEn: "997 Laundry", area: "الرفاع", address: "", phone: "97339599902", hours: "مفتوح 24 ساعة" },
       services: [{ id: "washiron", ar: "غسيل وكي", en: "Wash & Iron" }, { id: "iron", ar: "كي", en: "Iron" }, { id: "dryclean", ar: "تنظيف جاف", en: "Dry clean" }],
       items: [{ id: "thob_cotton", ar: "ثوب", en: "Thobe", cat: "", prices: { washiron: 0.5, iron: 0.2 } }, { id: "abaya_plain", ar: "عباية", en: "Abaya", cat: "", prices: { washiron: 1, iron: 0.5 } }, { id: "jacket", ar: "جاكيت", en: "Jacket", cat: "", prices: { washiron: 1, dryclean: 2 } }],
-      packages: [{ id: "p1", name: "غسيل وكوي 50 قطعة", service: "washiron", pieces: 50, price: 16.9, perPiece: 0.338, validDays: 60, trips: 4, tripsPeriod: "total", bonus: "", itemsLimited: false },
+      packages: [{ id: "p1", name: "غسيل وكوي 50 قطعة", service: "washiron", pieces: 50, price: 16.9, perPiece: 0.338, validDays: 60, trips: 4, tripsPeriod: "total", bonus: "", itemsLimited: false, offer: { title: "عرض العيد الوطني", titleEn: "National Day offer", to: "2099-12-19", bonusPieces: 16, price: 16.9 } },
         { id: "p2", name: "غسيل وكوي 100 قطعة", service: "washiron", pieces: 100, price: 30, perPiece: 0.3, validDays: 90, trips: 8, tripsPeriod: "total", bonus: "لحاف مجاني", itemsLimited: false }],
+      offers: [{ id: "of1", title: "عرض العيد الوطني", titleEn: "National Day offer", kind: "bonus", value: 16, scope: "all", from: "2026-12-15", to: "2099-12-19", details: "", live: true }],
       delivery: { on: true, fee: 0.5, pkgFree: 4, pkgFee: 0.5, freeOver: 0, slots: ["morning", "noon", "evening", "night"] }, urgent: { hours: 6, normalHours: 24 } };
     case "login_start": return { code: "997-482913", nonce: "n", expiresAt: Date.now() + 600000, shopNumber: "97339599902", text: "رمز", link: "https://wa.me/97339599902?text=x" };
     case "login_check": return calls.filter((c) => c.action === "login_check").length >= 2 ? { ok: true, token: "tok", customer: { id: "c1", name: "أم أحمد", phone: "97339692392" } } : { ok: false, waiting: true };
@@ -74,6 +75,7 @@ function reply(body) {
   check("after the code arrives on WhatsApp the customer is signed in (home)", /هلا والله أم/.test(await text()), (await text()).slice(0, 120));
   check("order card: before discount 3.000, discount −0.600, final total, amount to pay", /قبل الخصم/.test(await text()) && /−0\.600/.test(await text()) && /الإجمالي النهائي/.test(await text()) && /المطلوب دفعه/.test(await text()));
   check("home shows the debt banner, active orders and the package", /عليك مبلغ متبقي/.test(await text()) && /#00055/.test(await text()) && /25/.test(await text()) && /قطعة متبقية/.test(await text()));
+  check("home shows the shop's current offer", /🎉 عرض العيد الوطني/.test(await text()) && /\+16 قطعة مجاناً/.test(await text()));
   check("💳 loyalty card on home: tier, points, card number", /ذهبي/.test(await text()) && /1,240/.test(await text()) && /997-692392/.test(await text()));
   await shot("2-home");
   await tap("#00048"); await page.waitForTimeout(1200);
@@ -92,6 +94,7 @@ function reply(body) {
   check("…and the customer is told the shop will confirm", /أبشر! وصل طلبك/.test(await text()));
   await page.goto(base + "prices"); await page.waitForTimeout(1500);
   check("prices: live list and packages with per-piece price", /ثوب/.test(await text()) && /0.500/.test(await text()) && /0.338/.test(await text()) && /لحاف مجاني/.test(await text()));
+  check("prices: the live offer shows on the package (66 pieces, +16 free)", /عرض العيد الوطني/.test(await text()) && /66/.test(await text()) && /\+16/.test(await text()));
   await shot("5-prices");
   await page.fill('input[placeholder*="ابحث"]', "عباية"); await page.waitForTimeout(400);
   check("search filters the price list", /عباية/.test(await text()) && !/جاكيت/.test(await text()));

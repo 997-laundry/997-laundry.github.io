@@ -128,16 +128,23 @@ function catalog(settings, profile, garments, lang) {
     prices: Object.fromEntries(services.filter((s) => Number(prices[`${id}_${s}`]) > 0).map((s) => [s, r3(prices[`${id}_${s}`])])),
   })).filter((x) => Object.keys(x.prices).length);
   const dlv = dlvCfg(settings);
+  // 🎉 offers from Settings → Packages → Offers: live ones plus those starting within two weeks (never after their last day)
+  const day = bhToday(), soonLimit = addDays(day, 14);
+  const offers = (settings.offers || []).filter((o) => o && o.active !== false && o.title && (!o.to || day <= o.to) && (!o.from || o.from <= soonLimit))
+    .map((o) => ({ id: String(o.id || ""), title: String(o.title), titleEn: String(o.titleEn || ""), kind: o.kind === "discount" || o.kind === "info" ? o.kind : "bonus", value: Number(o.value) || 0,
+      scope: o.scope === "iron" || o.scope === "washiron" ? o.scope : "all", from: o.from || "", to: o.to || "", details: String(o.details || ""), live: !o.from || o.from <= day }));
   const packages = (settings.packageDefs || []).filter((p) => !p.private).map((p) => {
     const t = pkgTrips(p, dlv);
+    const o = offers.find((x) => x.live && x.kind !== "info" && x.value > 0 && (x.scope === "all" || x.scope === p.serviceType));
     return { id: p.id, name: p.name, service: p.serviceType, pieces: Number(p.pieceCount) || 0, price: r3(p.price), perPiece: p.pieceCount ? r3(p.price / p.pieceCount) : 0,
-      validDays: Number(p.validDays) || 0, trips: t.n, tripsPeriod: t.period, bonus: p.bonus || "", itemsLimited: Array.isArray(p.garments) && p.garments.length > 0 };
+      validDays: Number(p.validDays) || 0, trips: t.n, tripsPeriod: t.period, bonus: p.bonus || "", itemsLimited: Array.isArray(p.garments) && p.garments.length > 0,
+      offer: o ? { title: o.title, titleEn: o.titleEn, to: o.to, bonusPieces: o.kind === "bonus" ? Math.floor(o.value) : 0, price: o.kind === "discount" ? r3(Number(p.price) * (1 - Math.min(90, o.value) / 100)) : r3(p.price) } : null };
   });
   const waNum = digits(profile.whatsapp || profile.phone) || "97339599902";
   return {
     shop: { nameAr: profile.nameAr || "مغسلة 997", nameEn: profile.nameEn || "997 Laundry", area: profile.region || "الرفاع", address: profile.address || "", phone: waNum.startsWith("973") ? waNum : "973" + waNum, hours: (settings.waBot && settings.waBot.hoursText) || "مفتوح 24 ساعة" },
     services: services.map((s) => ({ id: s, ar: SERVICE_NAMES[s][0], en: SERVICE_NAMES[s][1] })),
-    items, packages,
+    items, packages, offers,
     delivery: { on: dlv.on, fee: dlv.fee, pkgFree: dlv.pkgFree, pkgFee: dlv.pkgFee, freeOver: dlv.freeOver, slots: SLOTS },
     urgent: { hours: Number(settings.urgentHours) || 6, normalHours: Number(settings.normalHours) || 24 },
     lang: lang === "en" ? "en" : "ar",

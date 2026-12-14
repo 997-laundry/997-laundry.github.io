@@ -197,3 +197,19 @@ test("catalog: an item a staff member added carries its own price; the owner's p
   assert.deepEqual(r.body.items.find((x) => x.id === "custom_a1").prices, { washiron: 0.3, iron: 0.15 });
   assert.deepEqual(r.body.items.find((x) => x.id === "custom_b2").prices, { iron: 0.25 });
 });
+
+test("🎉 catalog: live and soon offers for the app, the package shows its offer; ended, paused and far-off offers are left out", async () => {
+  const handle = await load(), w = world();
+  const day = (n) => new Date(Date.now() + 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const s = w.recs.find((r) => r.collection === "settings").data;
+  s.offers = [
+    { id: "a", title: "عرض العيد الوطني", titleEn: "National Day", kind: "bonus", value: 16, scope: "all", from: day(-1), to: day(3), active: true },
+    { id: "b", title: "قديم", kind: "bonus", value: 3, from: day(-9), to: day(-1), active: true },
+    { id: "c", title: "موقوف", kind: "bonus", value: 3, from: day(-1), to: day(3), active: false },
+    { id: "d", title: "قريب", kind: "discount", value: 10, scope: "iron", from: day(4), to: day(9), active: true },
+    { id: "e", title: "بعيد", kind: "bonus", value: 3, from: day(30), to: day(40), active: true },
+  ];
+  const r = await call(handle, w, { action: "catalog" });
+  assert.deepEqual(r.body.offers.map((o) => [o.title, o.live]), [["عرض العيد الوطني", true], ["قريب", false]]);
+  for (const p of r.body.packages) { assert.equal(p.offer.title, "عرض العيد الوطني"); assert.equal(p.offer.bonusPieces, 16); assert.equal(p.offer.price, p.price); }
+});

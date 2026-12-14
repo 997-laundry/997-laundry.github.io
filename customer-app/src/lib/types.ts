@@ -15,10 +15,11 @@ export interface Req { id: string; kind: "pickup" | "dropreq"; date: string; slo
 export interface Loyalty { cardNo: string; points: number; value: number; tier: "bronze" | "silver" | "gold" | "platinum" | string; tierAr: string; tierEn: string; commitment: number; spent90: number; next: { ar: string; en: string; need: number } | null; redeemPoints: number; redeemValue: number; perBD: number }
 export interface Home { customer: Customer; balance: number; debt: number; credit: number; active: Order[]; recent: Order[]; packages: Pkg[]; requests: Req[]; owedTotal: number; loyalty?: Loyalty | null; renew?: string }
 export interface CatalogItem { id: string; ar: string; en: string; cat: string; prices: Record<string, number> }
-export interface CatalogPkg { id: string; name: string; service: string; pieces: number; price: number; perPiece: number; validDays: number; trips: number; tripsPeriod: string; bonus: string; itemsLimited: boolean }
+export interface CatalogPkg { id: string; name: string; service: string; pieces: number; price: number; perPiece: number; validDays: number; trips: number; tripsPeriod: string; bonus: string; itemsLimited: boolean; offer?: { title: string; titleEn: string; to: string; bonusPieces: number; price: number } | null }
+export interface Offer { id: string; title: string; titleEn: string; kind: "bonus" | "discount" | "info"; value: number; scope: "all" | "washiron" | "iron"; from: string; to: string; details: string; live: boolean }
 export interface Catalog {
   shop: { nameAr: string; nameEn: string; area: string; address: string; phone: string; hours: string };
-  services: { id: string; ar: string; en: string }[]; items: CatalogItem[]; packages: CatalogPkg[];
+  services: { id: string; ar: string; en: string }[]; items: CatalogItem[]; packages: CatalogPkg[]; offers?: Offer[];
   delivery: { on: boolean; fee: number; pkgFree: number; pkgFee: number; freeOver: number; slots: Slot[] };
   urgent: { hours: number; normalHours: number };
 }

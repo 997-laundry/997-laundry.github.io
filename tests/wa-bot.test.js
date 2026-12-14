@@ -489,3 +489,30 @@ test("the system's ready-made messages sent from the shop phone (signed «فري
   assert.equal(ai.calls.length, 1, "the assistant answers the customer");
   assert.match(w.sent[w.sent.length - 1].text.body, /الموظف بيطلع/);
 });
+
+test("🎉 offers: the live offer (and one starting soon) reach the assistant with dates, and the package line shows the bonus; ended, paused and far-off offers never do", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("هلا 🎉")]);
+  const day = (n) => new Date(Date.now() + 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  w.recs[0].data.offers = [
+    { id: "a", title: "عرض العيد الوطني", titleEn: "National Day", kind: "bonus", value: 16, scope: "all", from: day(-1), to: day(3), details: "على الباقات المشتراة خلال فترة العرض", active: true },
+    { id: "b", title: "عرض قديم", kind: "discount", value: 20, scope: "all", from: day(-30), to: day(-2), active: true },
+    { id: "c", title: "عرض موقوف", kind: "bonus", value: 5, scope: "all", from: day(-1), to: day(5), active: false },
+    { id: "d", title: "عرض رمضان", kind: "discount", value: 10, scope: "iron", from: day(5), to: day(20), active: true },
+    { id: "e", title: "عرض بعيد", kind: "bonus", value: 9, scope: "all", from: day(40), to: day(50), active: true },
+  ];
+  await handle(hook(inbound("97333111111", "What offer u have ??")), ENV, { fetch: w.f, ai });
+  const k = ai.calls[0].system[1].text;
+  assert.match(k, /العروض الحالية/);
+  assert.match(k, /«عرض العيد الوطني» \(National Day\): 16 قطعة مجاناً إضافية مع أي باقة غسيل وكوي أو كوي فقط — على الباقات المشتراة خلال فترة العرض — ساري الحين لين/);
+  assert.match(k, /Package 50ps: .*🎉 الحين ضمن «عرض العيد الوطني»: \+16 قطعة مجاناً = 66 قطعة بنفس السعر/);
+  assert.match(k, /«عرض رمضان»: خصم 10% على باقات الكوي فقط — يبدأ .* لم يبدأ بعد/);
+  assert.doesNotMatch(k, /عرض قديم|عرض موقوف|عرض بعيد/);
+  assert.doesNotMatch(k, /B-spc/); // a private package never gets a public offer line
+  assert.match(ai.calls[0].system[0].text, /العروض الحالية» عرض ساري أو قادم فاذكره أولاً/);
+});
+
+test("🎉 offers: with no offer set the assistant is told there is none (so it never invents one)", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("هلا")]);
+  await handle(hook(inbound("97333111111", "عندكم عروض؟")), ENV, { fetch: w.f, ai });
+  assert.match(ai.calls[0].system[1].text, /العروض الحالية: لا يوجد عرض خاص حالياً/);
+});

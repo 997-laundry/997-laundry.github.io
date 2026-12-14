@@ -7164,6 +7164,7 @@
     }).join("");
     if (!can("edit_pricing")) document.querySelectorAll("#extrasPricesBody input, #extrasPricesBody select").forEach((el) => (el.disabled = true));
     renderPackageDefs();
+    renderOffers();
     renderPackageWeights();
     if (!can("edit_pricing")) document.querySelectorAll("#packageWeightsBody input, #savePackageWeightsBtn, #resetPackageWeightsBtn").forEach((el) => (el.disabled = true));
     renderDiscountCodes();
@@ -7413,6 +7414,83 @@
       },
     });
   });
+
+  /* ================================ 🎉 العروض ================================
+     عرض واحد في الإعدادات يصل لكل مكان: مساعد الواتساب وتطبيق العملاء (عبر settings.offers) ويُطبّق تلقائياً عند بيع الباقة خلال فترته.
+     kind: bonus = قطع مجانية إضافية مع الباقة · discount = نسبة خصم على سعر الباقة · info = عرض إعلاني (خدمة/توصيل…) يذكره المساعد فقط */
+  const OL = (ar, en) => (lang === "ar" ? ar : en);
+  const OFFER_KINDS = { bonus: ["قطع مجانية مع الباقة", "Free pieces with a package"], discount: ["خصم % على سعر الباقة", "% off the package price"], info: ["عرض إعلاني فقط (يذكره المساعد)", "Announcement only (the assistant mentions it)"] };
+  const OFFER_SCOPES = { all: ["كل الباقات", "All packages"], washiron: ["باقات الغسيل والكوي", "Wash & iron packages"], iron: ["باقات الكوي فقط", "Iron-only packages"] };
+  const offerLive = (o, day = todayStr()) => !!o && o.active !== false && (!o.from || day >= o.from) && (!o.to || day <= o.to);
+  const offerState = (o, day = todayStr()) => (o.active === false ? "off" : o.to && day > o.to ? "ended" : o.from && day < o.from ? "soon" : "live");
+  // العرض الساري الذي ينطبق على تعريف باقة (الباقات الخاصة لا تدخل العروض العامة)
+  function offerForPkg(def, day = todayStr()) {
+    if (!def || def.private) return null;
+    return (settings.offers || []).find((o) => offerLive(o, day) && (o.kind === "bonus" || o.kind === "discount") && Number(o.value) > 0 && (o.scope === "all" || !o.scope || o.scope === def.serviceType)) || null;
+  }
+  function offerTerms(def, o) {
+    const bonus = o && o.kind === "bonus" ? Math.floor(Number(o.value) || 0) : 0;
+    const pct = o && o.kind === "discount" ? Math.min(100, Math.max(0, Number(o.value) || 0)) : 0;
+    return { bonus, pct, pieces: def.pieceCount + bonus, price: round3(def.price * (1 - pct / 100)) };
+  }
+  const offerBenefit = (o) => (o.kind === "bonus" ? OL(`+${o.value} قطعة مجاناً`, `+${o.value} free pieces`) : o.kind === "discount" ? OL(`خصم ${o.value}%`, `${o.value}% off`) : "📣");
+  function renderOffers() {
+    const body = document.getElementById("offersBody"); if (!body) return;
+    const list = settings.offers || [];
+    const tag = { live: ["🟢 ساري", "🟢 Live"], soon: ["🕒 قادم", "🕒 Upcoming"], ended: ["⏹ انتهى", "⏹ Ended"], off: ["⏸ موقوف", "⏸ Paused"] };
+    body.innerHTML = list.length ? list.map((o) => `<tr>
+      <td><strong>${esc(o.title)}</strong>${o.details ? `<div class="pos-cart-row-sub">${esc(o.details)}</div>` : ""}</td>
+      <td>${esc(offerBenefit(o))}</td><td>${o.kind === "info" ? "—" : OL(...(OFFER_SCOPES[o.scope] || OFFER_SCOPES.all))}</td>
+      <td>${esc(o.from || "…")} → ${esc(o.to || "…")}</td><td>${OL(...tag[offerState(o)])}</td>
+      <td class="row-actions"><button class="mini-btn" data-edit-offer="${o.id}">${OL("تعديل", "Edit")}</button><button class="mini-btn danger-mini" data-del-offer="${o.id}">${OL("حذف", "Delete")}</button></td></tr>`).join("")
+      : `<tr><td colspan="6" class="empty-state compact">${OL("لا توجد عروض — أضف عرضك (مثل: عرض العيد الوطني +16 قطعة مجاناً) ليعرفه المساعد والتطبيق فوراً", "No offers yet — add one so the assistant and the app know it right away")}</td></tr>`;
+    body.querySelectorAll("[data-edit-offer]").forEach((b) => (b.onclick = () => openOfferForm((settings.offers || []).find((o) => o.id === b.dataset.editOffer))));
+    body.querySelectorAll("[data-del-offer]").forEach((b) => (b.onclick = () => {
+      if (!can("edit_pricing")) { denied(); return; }
+      const o = (settings.offers || []).find((x) => x.id === b.dataset.delOffer); if (!o) return;
+      confirmAction(OL(`حذف العرض «${o.title}»؟ الباقات التي بيعت به تبقى كما هي.`, `Delete the offer «${o.title}»? Packages already sold with it stay as they are.`), () => {
+        settings.offers = (settings.offers || []).filter((x) => x.id !== o.id);
+        logActivity(`🎉 حذف عرض: ${o.title}`); persistAll(); renderOffers(); toast(OL("تم حذف العرض", "Offer deleted"));
+      });
+    }));
+    const add = document.getElementById("addOfferBtn"); if (add) add.disabled = !can("edit_pricing");
+  }
+  function openOfferForm(existing) {
+    if (!can("edit_pricing")) { denied(); return; }
+    const e = existing || {};
+    openQuickForm({
+      title: existing ? OL(`تعديل العرض «${e.title}»`, `Edit «${e.title}»`) : OL("🎉 عرض جديد", "🎉 New offer"),
+      sub: OL("يظهر للعملاء في الواتساب والتطبيق خلال فترته فقط، ويُطبّق تلقائياً عند بيع الباقة", "Shown to customers on WhatsApp and in the app during its dates only, and applied automatically when a package is sold"),
+      fields: [
+        { id: "title", label: OL("اسم العرض (عربي)", "Offer name (Arabic)"), type: "text", value: e.title || "", placeholder: "عرض العيد الوطني" },
+        { id: "titleEn", label: OL("اسم العرض (إنجليزي — اختياري)", "Offer name (English, optional)"), type: "text", value: e.titleEn || "", placeholder: "National Day offer" },
+        { id: "kind", label: OL("نوع العرض", "Offer type"), type: "select", value: e.kind || "bonus", options: Object.entries(OFFER_KINDS).map(([v, l]) => ({ value: v, label: OL(...l) })) },
+        { id: "value", label: OL("القيمة: عدد القطع المجانية أو نسبة الخصم %", "Value: free pieces or discount %"), type: "number", value: e.value !== undefined ? e.value : 16, min: 0 },
+        { id: "scope", label: OL("يشمل", "Applies to"), type: "select", value: e.scope || "all", options: Object.entries(OFFER_SCOPES).map(([v, l]) => ({ value: v, label: OL(...l) })) },
+        { id: "from", label: OL("من تاريخ", "From"), type: "date", value: e.from || todayStr() },
+        { id: "to", label: OL("إلى تاريخ (آخر يوم في العرض)", "To (last day of the offer)"), type: "date", value: e.to || "" },
+        { id: "details", label: OL("تفاصيل يقولها المساعد للعميل (اختياري)", "Details the assistant tells customers (optional)"), type: "textarea", value: e.details || "", placeholder: "مثال: العرض ساري على الباقات المشتراة خلال فترة العرض" },
+        { id: "active", label: OL("الحالة", "Status"), type: "select", value: e.active === false ? "no" : "yes", options: [{ value: "yes", label: OL("مفعّل", "Active") }, { value: "no", label: OL("موقوف", "Paused") }] },
+      ],
+      submitLabel: OL("حفظ العرض", "Save offer"),
+      onSubmit: (v) => {
+        if (!v.title) { toast(OL("اكتب اسم العرض", "Enter the offer name")); return false; }
+        if (!v.to) { toast(OL("حدد آخر يوم في العرض — حتى لا يبقى العرض للأبد", "Set the last day so the offer doesn't run forever")); return false; }
+        if (v.from && v.to < v.from) { toast(OL("تاريخ النهاية قبل البداية", "The end date is before the start date")); return false; }
+        const value = Number(normDigits(v.value)) || 0;
+        if (v.kind !== "info" && !(value > 0)) { toast(OL("اكتب القيمة (عدد القطع أو النسبة)", "Enter the value")); return false; }
+        if (v.kind === "discount" && value > 90) { toast(OL("نسبة الخصم كبيرة جداً (الحد 90%)", "Discount too large (max 90%)")); return false; }
+        if (v.kind === "bonus" && (!Number.isInteger(value) || value > 500)) { toast(OL("عدد القطع المجانية غير صحيح", "Invalid number of free pieces")); return false; }
+        const data = { title: v.title, titleEn: v.titleEn || "", kind: v.kind, value: v.kind === "info" ? 0 : value, scope: v.kind === "info" ? "all" : v.scope, from: v.from || "", to: v.to, details: v.details || "", active: v.active !== "no" };
+        settings.offers = settings.offers || [];
+        if (existing) Object.assign(existing, data, { updatedAt: new Date().toISOString() });
+        else settings.offers.unshift({ id: uid(), ...data, createdAt: new Date().toISOString(), by: me ? me.name : "" });
+        logActivity(`🎉 ${existing ? "تعديل" : "إضافة"} عرض: ${data.title} — ${offerBenefit(data)} — ${data.from || "…"} → ${data.to}${data.active ? "" : " (موقوف)"}`);
+        persistAll(); renderOffers(); toast(OL("تم حفظ العرض — يظهر للعملاء في الواتساب والتطبيق خلال فترته", "Offer saved — customers see it on WhatsApp and in the app during its dates"));
+      },
+    });
+  }
+  document.getElementById("addOfferBtn").addEventListener("click", () => openOfferForm(null));
 
   /* ================================ الباقات ================================ */
   function renderPackageDefs() {
@@ -7736,9 +7814,9 @@
     if (!shiftGuard()) return;
     if (settings.packageDefs.length === 0) { toast("لا توجد باقات معرّفة — أضف باقة من الإعدادات أولاً"); return; }
     openQuickForm({
-      title: `بيع باقة لـ ${cust.name}`, sub: "اختر الباقة وطريقة التحصيل",
+      title: `بيع باقة لـ ${cust.name}`, sub: (() => { const live = (settings.offers || []).filter((o) => offerLive(o) && o.kind !== "info"); return live.length ? `🎉 ${live.map((o) => `${o.title}: ${offerBenefit(o)} (${OL(...(OFFER_SCOPES[o.scope] || OFFER_SCOPES.all))}) حتى ${o.to}`).join(" · ")} — يُطبّق تلقائياً` : "اختر الباقة وطريقة التحصيل"; })(),
       fields: [
-        { id: "defId", label: "الباقة", type: "select", options: settings.packageDefs.map((p) => ({ value: p.id, label: `${p.name} — ${p.pieceCount} قطعة — ${money(p.price)} — ${garmentsLabel(p.garments, 3)}` })) },
+        { id: "defId", label: "الباقة", type: "select", options: settings.packageDefs.map((p) => { const o = offerForPkg(p), ot = o ? offerTerms(p, o) : null; return { value: p.id, label: `${p.name} — ${ot ? `${ot.pieces} قطعة (🎉 ${offerBenefit(o)})` : `${p.pieceCount} قطعة`} — ${money(ot ? ot.price : p.price)} — ${garmentsLabel(p.garments, 3)}` }; }) },
         { id: "method", label: "طريقة التحصيل", type: "select", value: "cash", options: [
           { value: "cash", label: "نقداً" }, { value: "card", label: "بطاقة" },
           { value: "benefitpay", label: "Benefit Pay" }, { value: "bank_transfer", label: "تحويل بنكي" },
@@ -7752,15 +7830,18 @@
         const terms = readPkgTerms(v, false); if (terms.error) { toast(terms.error); return false; }
         { const bad = bpRefProblem(v.method, v.ref); if (bad) { toast(bad); return false; } }
         const now = new Date().toISOString();
-        const cp = { id: uid(), customerId, defId: def.id, name: def.name, serviceType: def.serviceType, garments: Array.isArray(def.garments) ? [...def.garments] : [], totalPieces: def.pieceCount, remainingPieces: def.pieceCount, price: def.price, purchasedAt: now, ...terms };
+        const offer = offerForPkg(def), ot = offer ? offerTerms(def, offer) : { bonus: 0, pct: 0, pieces: def.pieceCount, price: round3(def.price) };
+        const offerLine = offer ? `🎉 ${offer.title}: ${offer.kind === "bonus" ? `+${ot.bonus} قطعة مجاناً` : `خصم ${ot.pct}% (بدل ${money(def.price)})`}` : "";
+        const cp = { id: uid(), customerId, defId: def.id, name: def.name, serviceType: def.serviceType, garments: Array.isArray(def.garments) ? [...def.garments] : [], totalPieces: ot.pieces, remainingPieces: ot.pieces, price: ot.price, purchasedAt: now, ...terms };
+        if (offer) cp.offer = { id: offer.id, title: offer.title, kind: offer.kind, value: offer.value, bonusPieces: ot.bonus, listPrice: round3(def.price) };
         if (cp.dlvTrips === undefined) delete cp.dlvTrips;
         customerPackages.unshift(cp);
-        ledger.unshift({ id: uid(), byId: me ? me.id : "", customerId, type: "package_purchase", amount: 0, price: round3(def.price), packageId: cp.id, balanceAfter: cust.balance, method: v.method, ref: v.method === "benefitpay" && normRef(v.ref) ? normRef(v.ref) : undefined, note: `شراء باقة: ${def.name} — ${money(def.price)}`, orderId: null, at: now });
+        ledger.unshift({ id: uid(), byId: me ? me.id : "", customerId, type: "package_purchase", amount: 0, price: ot.price, packageId: cp.id, balanceAfter: cust.balance, method: v.method, ref: v.method === "benefitpay" && normRef(v.ref) ? normRef(v.ref) : undefined, note: `شراء باقة: ${def.name} — ${money(ot.price)}${offerLine ? ` — ${offerLine}` : ""}`, orderId: null, at: now });
         persistAll();
-        logActivity(`${cust.name} اشترى باقة «${def.name}» (${def.pieceCount} قطعة، ${money(def.price)})`, def.price);
-        toast(`تم تفعيل باقة «${def.name}» للعميل — ${def.pieceCount} قطعة متاحة`);
+        logActivity(`${cust.name} اشترى باقة «${def.name}» (${ot.pieces} قطعة، ${money(ot.price)})${offerLine ? ` — ${offerLine}` : ""}`, ot.price);
+        toast(`تم تفعيل باقة «${def.name}» للعميل — ${ot.pieces} قطعة متاحة${offer ? ` (🎉 ${offer.title})` : ""}`);
         waPrompt(`✓ تم تفعيل باقة «${def.name}»`, `هل ترسل تأكيد الباقة للعميل على واتساب؟`, "📲 إرسال تأكيد الباقة", () => {
-          openWhatsApp(cust.phone, waMsg("package", { name: cust.name, pkg: def.name, pieces: def.pieceCount, garments: garmentsLabel(def.garments, 6), price: money(def.price), method: paymentLabel(v.method), bonus: def.bonus || "", rules: pkgRulesText(def), dlv: [dlvCfg().on && pkgTrips(cp).n > 0 ? (lang === "ar" ? `${pkgTrips(cp).n} مشاوير استلام/توصيل مجانية ${pkgTrips(cp).period === "total" ? "طوال مدة الباقة" : "كل شهر"}` : `${pkgTrips(cp).n} free pickup/delivery trips ${pkgTrips(cp).period === "total" ? "for the whole package" : "every month"}`) : "", cp.expiresAt ? (lang === "ar" ? `⏳ الباقة صالحة حتى ${cp.expiresAt}` : `⏳ Valid until ${cp.expiresAt}`) : "", cp.schedule ? (lang === "ar" ? `📅 موعد استلامك الثابت: كل ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}` : `📅 Your regular pickup: every ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}`) : ""].filter(Boolean).join("\n") }));
+          openWhatsApp(cust.phone, waMsg("package", { name: cust.name, pkg: def.name, pieces: ot.bonus ? `${ot.pieces} (${def.pieceCount} + ${ot.bonus} ${lang === "ar" ? "هدية العرض" : "offer bonus"} 🎉)` : ot.pieces, garments: garmentsLabel(def.garments, 6), price: money(ot.price), method: paymentLabel(v.method), bonus: [def.bonus, offer ? (lang === "ar" ? `🎉 ${offer.title}${ot.pct ? ` — خصم ${ot.pct}%` : ""}` : `🎉 ${offer.titleEn || offer.title}${ot.pct ? ` — ${ot.pct}% off` : ""}`) : ""].filter(Boolean).join(" + "), rules: pkgRulesText(def), dlv: [dlvCfg().on && pkgTrips(cp).n > 0 ? (lang === "ar" ? `${pkgTrips(cp).n} مشاوير استلام/توصيل مجانية ${pkgTrips(cp).period === "total" ? "طوال مدة الباقة" : "كل شهر"}` : `${pkgTrips(cp).n} free pickup/delivery trips ${pkgTrips(cp).period === "total" ? "for the whole package" : "every month"}`) : "", cp.expiresAt ? (lang === "ar" ? `⏳ الباقة صالحة حتى ${cp.expiresAt}` : `⏳ Valid until ${cp.expiresAt}`) : "", cp.schedule ? (lang === "ar" ? `📅 موعد استلامك الثابت: كل ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}` : `📅 Your regular pickup: every ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}`) : ""].filter(Boolean).join("\n") }));
           logActivity(`إرسال تأكيد باقة واتساب — ${cust.name} — ${def.name}`);
         });
         renderCustomersPage();

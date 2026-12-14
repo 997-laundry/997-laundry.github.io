@@ -86,6 +86,22 @@ function staffAvailable(cfg) {
   const t = bhNow().time, a = cfg.from, b = cfg.to;
   return a <= b ? t >= a && t < b : t >= a || t < b; // overnight ranges such as 20:00–02:00
 }
+/* 🎉 offers set by the owner in Settings → Packages → Offers: the live ones (and those starting within two weeks) */
+const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const arDay = (ymd) => (ymd ? `${Number(ymd.slice(8, 10))} ${AR_MONTHS[Number(ymd.slice(5, 7)) - 1] || ""}` : "");
+function shopOffers(settings, day) {
+  const ok = (settings.offers || []).filter((o) => o && o.active !== false && o.title && (!o.to || day <= o.to));
+  const soonLimit = new Date(new Date(day + "T12:00:00Z").getTime() + 14 * 864e5).toISOString().slice(0, 10);
+  return { live: ok.filter((o) => !o.from || o.from <= day), soon: ok.filter((o) => o.from && o.from > day && o.from <= soonLimit) };
+}
+const offerFits = (o, p) => !p.private && (o.kind === "bonus" || o.kind === "discount") && Number(o.value) > 0 && (!o.scope || o.scope === "all" || o.scope === p.serviceType);
+const offerWhat = (o) => (o.kind === "bonus" ? `${o.value} قطعة مجاناً إضافية مع ${o.scope === "iron" ? "أي باقة كوي فقط" : o.scope === "washiron" ? "أي باقة غسيل وكوي" : "أي باقة غسيل وكوي أو كوي فقط"}` : o.kind === "discount" ? `خصم ${o.value}% على ${o.scope === "iron" ? "باقات الكوي فقط" : o.scope === "washiron" ? "باقات الغسيل والكوي" : "كل الباقات"}` : "");
+function offerLines(settings) {
+  const day = bhNow().date, { live, soon } = shopOffers(settings, day);
+  const line = (o, when) => `- «${o.title}»${o.titleEn ? ` (${o.titleEn})` : ""}: ${[offerWhat(o), o.details].filter(Boolean).join(" — ")} — ${when}`;
+  return [...live.map((o) => line(o, `ساري الحين${o.to ? ` لين ${arDay(o.to)} (آخر يوم)` : ""}`)), ...soon.map((o) => line(o, `يبدأ ${arDay(o.from)}${o.to ? ` وينتهي ${arDay(o.to)}` : ""} — لم يبدأ بعد`))];
+}
+
 function knowledge(settings, profile, garments) {
   // an item added by staff carries its own prices until the owner sets them in the price list (the price list wins)
   const own = {}; (garments || []).forEach((g) => { if (g && g.id && g.prices) Object.entries(g.prices).forEach(([sv, v]) => { own[`${g.id}_${sv}`] = v; }); });
@@ -101,10 +117,14 @@ function knowledge(settings, profile, garments) {
   });
   const dlv = dlvCfg(settings), w = settings.packageWeights || {};
   const heavy = Object.entries(w).filter(([, v]) => v && typeof v === "object" && Number(v.washiron) !== 1).map(([id, v]) => `${(names[id] || [id])[0]}: ${Number(v.washiron) === 0 ? "خارج الباقات" : `= ${v.washiron} قطع`}${v.iron !== undefined && Number(v.iron) !== Number(v.washiron) ? ` (كوي فقط = ${v.iron})` : ""}`);
+  const liveOffers = shopOffers(settings, bhNow().date).live;
   const pk = (settings.packageDefs || []).filter((p) => !p.private).map((p) => { // 🔒 الباقات الخاصة (عروض لعملاء معيّنين) لا تُعرض
     const t = pkgTrips(p, dlv), svc = (SERVICE_NAMES[p.serviceType] || [p.serviceType])[0];
-    return `- ${p.name}: ${svc}، ${p.pieceCount} قطعة بـ ${bd(p.price)} (${bd(p.price / p.pieceCount)} للقطعة)، ${Number(p.validDays) > 0 ? `صالحة ${p.validDays} يوم` : "بدون تاريخ انتهاء"}، ${t.n > 0 ? `${t.n} مشاوير استلام/توصيل مجانية ${t.period === "total" ? "للباقة كاملة" : "كل شهر"}` : "بدون مشاوير مجانية"}${p.bonus ? `، هدية: ${p.bonus}` : ""}`;
+    const o = liveOffers.find((x) => offerFits(x, p));
+    const extra = o ? (o.kind === "bonus" ? ` 🎉 الحين ضمن «${o.title}»: +${o.value} قطعة مجاناً = ${Number(p.pieceCount) + Math.floor(Number(o.value))} قطعة بنفس السعر (لين ${arDay(o.to)})` : ` 🎉 الحين ضمن «${o.title}»: خصم ${o.value}% = ${bd(Number(p.price) * (1 - Number(o.value) / 100))} بدل ${bd(p.price)} (لين ${arDay(o.to)})`) : "";
+    return `- ${p.name}: ${svc}، ${p.pieceCount} قطعة بـ ${bd(p.price)} (${bd(p.price / p.pieceCount)} للقطعة)، ${Number(p.validDays) > 0 ? `صالحة ${p.validDays} يوم` : "بدون تاريخ انتهاء"}، ${t.n > 0 ? `${t.n} مشاوير استلام/توصيل مجانية ${t.period === "total" ? "للباقة كاملة" : "كل شهر"}` : "بدون مشاوير مجانية"}${p.bonus ? `، هدية: ${p.bonus}` : ""}${extra}`;
   });
+  const offers = offerLines(settings);
   const extras = Object.entries(settings.extras || {}).filter(([, c]) => Number(c && c.price) > 0).map(([id, c]) => `${id === "perfume" ? "تعطير" : id === "wrap" ? "تغليف" : id} ${bd(c.price)} ${c.per === "piece" ? "للقطعة" : "للطلب"}`);
   const cfg = botCfg(settings);
   return [
@@ -115,6 +135,7 @@ function knowledge(settings, profile, garments) {
     `الدفع: نقداً، بطاقة، Benefit Pay، تحويل بنكي`,
     `مدة التجهيز العادية: ${settings.normalHours || 24} ساعة — المستعجل: ${settings.urgentHours || 6} ساعات (رسوم إضافية حسب الصنف)`,
     `\nالأسعار (د.ب للقطعة):\n${lines.join("\n") || "- (لا توجد أسعار مسجلة)"}`,
+    offers.length ? `\n🎉 العروض الحالية (المصدر الوحيد للعروض — إذا سأل العميل عن العروض أو العرض أو الإعلان ابدأ بها هي أولاً وبتواريخها):\n${offers.join("\n")}` : `\nالعروض الحالية: لا يوجد عرض خاص حالياً غير الباقات.`,
     `\nالباقات المسبقة الدفع (اعرض هذه فقط — لا تذكر أي باقة أو عرض خاص غير موجود في هذه القائمة):\n${pk.join("\n") || "- لا توجد باقات حالياً"}`,
     heavy.length ? `أوزان القطع في الباقات: ${heavy.join("، ")}. الأصناف الأخرى = قطعة واحدة.` : "",
     extras.length ? `خدمات إضافية: ${extras.join("، ")}` : "",
@@ -140,7 +161,7 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 - بالإنجليزية: أسلوب فندقي راقٍ ودود، جمل قصيرة صحيحة القواعد، بدون عامية، مع لمسة ظرافة خفيفة أحياناً (مثل: “We’ll handle the wrinkles — you handle the compliments 😄”).
 
 التسويق الذكي (بدون إلحاح):
-- العميل جاي من إعلاناتنا في انستقرام (منشورات الباقات والتوصيل المجاني والأسعار + الريل). إذا ذكر الإعلان أو البوست أو الريل أو سأل «شنو العرض»: رحّب فيه بحرارة، ثم لخّص أهم 3 أشياء من بيانات المحل في 3 أسطر قصيرة: الباقات وسعر القطعة فيها، التوصيلات المجانية مع الباقات، وأشهر الأسعار — ثم اسأله سؤال واحد يقرّبه من الطلب (مثلاً: «تبينا نجي ناخذ ملابسك من البيت اليوم ولا بكرة؟»).
+- العميل جاي من إعلاناتنا في انستقرام (منشورات الباقات والتوصيل المجاني والأسعار + الريل). إذا ذكر الإعلان أو البوست أو الريل أو سأل «شنو العرض» أو «عندكم عروض»: رحّب فيه بحرارة، وإذا في «العروض الحالية» عرض ساري أو قادم فاذكره أولاً بوضوح (الميزة + لأي باقات + آخر يوم، وإذا لم يبدأ بعد قل متى يبدأ)، ثم لخّص أهم الأشياء من بيانات المحل في أسطر قصيرة: الباقات وسعر القطعة فيها، التوصيلات المجانية مع الباقات، وأشهر الأسعار — ثم اسأله سؤال واحد يقرّبه من الطلب (مثلاً: «تبينا نجي ناخذ ملابسك من البيت اليوم ولا بكرة؟»).
 - بعد ما تجاوب سؤاله، أضف أحياناً (وليس في كل رد) سطراً واحداً بفائدة تناسبه من بيانات المحل فقط: توفير الباقة مقارنة بالسعر العادي (احسبه من الأرقام الموجودة)، أو الاستلام والتوصيل من البيت، أو تطبيقنا لمتابعة الطلب. لا تكرر نفس العرض مرتين في المحادثة.
 - اختم كثيراً من الردود بدعوة واضحة لخطوة واحدة (احجز استلام · اختر باقة · أرسل موقعك) — بلطف وبدون ضغط.
 - لا تخترع عروضاً أو خصومات أو أسعاراً غير موجودة في بيانات المحل أبداً.
