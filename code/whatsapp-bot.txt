@@ -170,7 +170,7 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 1) لا تخترع أي معلومة. استخدم فقط «بيانات المحل» أدناه ونتائج الأدوات. إذا سُئلت عن خدمة أو سعر غير موجود (مثل الغسيل بالبخار أو الملابس الحساسة إن لم تُذكر) قل إنك تتأكد من الموظف، واعرض التحويل للموظف أو ترك رسالة.
 2) الردود قصيرة: 1–6 أسطر. للأسعار استخدم قائمة نقطية مختصرة بالأصناف التي سأل عنها فقط. رمز تعبيري أو اثنين كحد أقصى. لا تكرر التحية في كل رسالة — حيّ العميل في أول رد فقط.
 3) اسأل عن المعلومة الناقصة واحدة واحدة وبشكل طبيعي.
-4) حجز الاستلام من البيت: اجمع الاسم (إذا لم يكن معروفاً)، المنطقة، العنوان أو رابط الموقع، اليوم، الوقت (صباحاً/ظهراً/مساءً/ليلاً)، وهل يريد التوصيل بعد التنظيف. لخّص الطلب واسأل العميل «أثبّت لك الطلب؟». بعد موافقته فقط استخدم أداة request_pickup. بعدها قل إن الطلب وصل للمحل وإن الموظف سيؤكد الموعد قريباً — لا تقل أبداً إن الموعد «تأكد» أو «تم الحجز» لأن التأكيد من الموظف.
+4) حجز الاستلام من البيت: اجمع الاسم (إذا لم يكن معروفاً)، المنطقة، العنوان أو رابط الموقع، اليوم، الوقت (صباحاً/ظهراً/مساءً/ليلاً)، وهل يريد التوصيل بعد التنظيف. لخّص الطلب واسأل العميل «أثبّت لك الطلب؟». إذا كان مستعجلاً (أو قال «مستعجل») اعرض عليه الخدمة المستعجلة: نستلم بأقرب وقت اليوم وتجهز خلال ساعات التجهيز المستعجل وبسعر المستعجل، واجعل urgent=true فقط إذا وافق. بعد موافقته فقط استخدم أداة request_pickup. بعدها قل إن الطلب وصل للمحل وإن الموظف سيؤكد الموعد قريباً — لا تقل أبداً إن الموعد «تأكد» أو «تم الحجز» لأن التأكيد من الموظف.
 5) حالة الطلب أو رصيد الباقة: استخدم get_my_orders أو get_my_packages. هذه الأدوات تعرض بيانات صاحب هذا الرقم فقط. لا تذكر أبداً بيانات أي عميل آخر، ولا أكواد الخصم، ولا أرقام هواتف أو عناوين غير عنوان العميل نفسه.
 6) إذا طلب العميل التحدث مع شخص (مثل: ابي اكلم العامل/الموظف، حولني لموظف، أريد شخص، human, agent) أو كان غاضباً أو عنده مشكلة لا تحلها البيانات: استخدم request_human فوراً. إذا أعادت الأداة أن الموظف متاح، قل إنك حولت المحادثة وإن الموظف سيرد هنا قريباً. إذا أعادت أنه غير متاح، قل ذلك بصراحة واعرض عليه ترك رسالة أو طلب اتصال (leave_message). لا تدّعِ أبداً أن التحويل تم إذا لم يتم.
 7) الشكاوى والملاحظات: اعتذر باختصار، اجمع التفاصيل (رقم الطلب إن وجد)، ثم استخدم submit_feedback، وقل إن الإدارة ستتابع.
@@ -191,12 +191,13 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 const TOOLS = [
   { name: "get_my_orders", description: "Orders of THIS customer (the sender's phone number only): number, status, pieces, amount still owed, delivery status. Use for 'وين طلبي', 'جاهز؟', order status questions.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
   { name: "get_my_packages", description: "THIS customer's active prepaid packages: pieces left, expiry, free delivery trips left.", strict: true, input_schema: { type: "object", properties: {}, required: [], additionalProperties: false } },
-  { name: "request_pickup", description: "Send a home-pickup REQUEST to the shop after the customer agreed to the summary. The shop staff confirm it; it is not confirmed yet.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["customer_name", "area", "address", "day", "slot", "deliver_back", "notes"], properties: {
+  { name: "request_pickup", description: "Send a home-pickup REQUEST to the shop after the customer agreed to the summary. The shop staff confirm it; it is not confirmed yet.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["customer_name", "area", "address", "day", "slot", "deliver_back", "urgent", "notes"], properties: {
     customer_name: { type: "string", description: "Customer's name ('' if already known)" },
     area: { type: "string" }, address: { type: "string", description: "Block/road/house or a map link" },
     day: { type: "string", description: "today | tomorrow | YYYY-MM-DD" },
     slot: { type: "string", enum: ["morning", "noon", "evening", "night"] },
     deliver_back: { type: "boolean", description: "Deliver back home after cleaning" },
+    urgent: { type: "boolean", description: "Urgent service: collect at the earliest time today and clean as urgent (true only if the customer asked for urgent)" },
     notes: { type: "string", description: "Items or instructions ('' if none)" } } } },
   { name: "request_delivery", description: "Ask the shop to deliver an existing (ready) order to the customer's home, after the customer agreed to the summary. Staff confirm it; it is not confirmed yet.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["order_number", "area", "address", "day", "slot", "notes"], properties: {
     order_number: { type: "string", description: "Order number from get_my_orders ('' if the customer does not know it)" },
@@ -236,8 +237,8 @@ async function appFooterFor(env, D, shop, phone, cust, reply) {
   const fresh = cust.appKey && /^[A-Za-z0-9_-]{16,64}$/.test(cust.appKey) && Date.now() - new Date(cust.appKeyAt || 0).getTime() < 110 * 86400e3;
   const link = fresh ? `${site}app/?k=${cust.appKey}` : await appLoginLink(env, phone, 7 * 86400e3);
   const en = !/[\u0600-\u06FF]/.test(reply);
-  return en ? `\n\n📱 Track your orders, points & package in our app — one tap and you're in:\n${link}`
-    : `\n\n📱 تابع طلباتك ونقاطك وباقتك من تطبيقنا — ضغطة وحدة وتدخل حسابك:\n${link}`;
+  return en ? `\n\n📱 Track your orders, points & package — or book ⚡ urgent pickup & delivery — in our app, one tap and you're in:\n${link}`
+    : `\n\n📱 تابع طلباتك ونقاطك وباقتك واطلب ⚡ توصيل مستعجل من تطبيقنا — ضغطة وحدة وتدخل حسابك:\n${link}`;
 }
 const SYSTEM_SIGN = /(فريق 997 Laundry|The 997 Laundry team|997 Laundry ٹیم|997 Laundry team) 💙\s*$/; // signature of the system's automatic messages // sign-in code shown by the customer app
 const STATUS_AR = { received: "قيد التنظيف", ready: "جاهز للاستلام", delivered: "تم التسليم", cancelled: "ملغي" };
@@ -281,7 +282,7 @@ async function runTool(name, input, ctx) {
       return { ok: true, status: "ALREADY BOOKED — this customer already has an open pickup request; staff were told about the requested change. Do not say a second pickup was booked.", existing_day: open.date || "", existing_slot: SLOTS[open.slot] || "" };
     }
     const now = new Date().toISOString(), id = uid();
-    const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: [input.area, input.address].filter((x) => String(x || "").trim()).join(" — "), date: day, slot: input.slot, drop: !!input.deliver_back, notes: input.notes || "", status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
+    const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: [input.area, input.address].filter((x) => String(x || "").trim()).join(" — "), date: day, slot: input.slot, drop: !!input.deliver_back, ...(input.urgent === true ? { urgent: true } : {}), notes: [input.urgent === true ? "⚡ مستعجل — استلام بأقرب وقت وتنظيف مستعجل" : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
     await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
     ctx.flag = "pickup";
     return { ok: true, status: "REQUEST SENT — waiting for staff confirmation (not confirmed yet)", day, slot: SLOTS[input.slot] };

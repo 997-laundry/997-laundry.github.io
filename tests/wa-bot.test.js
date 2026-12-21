@@ -552,7 +552,7 @@ test("app line: a known customer gets their personal app link under the reply �
   const ai = fakeAI([text("هلا علي 👋 طلبك جاهز"), text("العفو 🌷")]);
   await handle(hook(inbound("97333111111", "طلبي جاهز؟")), ENV, { fetch: w.f, ai });
   await handle(hook(inbound("97333111111", "شكرا")), ENV, { fetch: w.f, ai });
-  assert.match(w.sent[0].text.body, /^هلا علي 👋 طلبك جاهز\n\n📱 تابع طلباتك ونقاطك وباقتك من تطبيقنا.*\nhttps:\/\/997-laundry\.github\.io\/app\/\?k=Kx9_aBcDeFgHiJkLmNoPqR$/s);
+  assert.match(w.sent[0].text.body, /^هلا علي 👋 طلبك جاهز\n\n📱 تابع طلباتك ونقاطك وباقتك.*من تطبيقنا.*\nhttps:\/\/997-laundry\.github\.io\/app\/\?k=Kx9_aBcDeFgHiJkLmNoPqR$/s);
   assert.equal(w.sent[1].text.body, "العفو 🌷", "no second app line within 12 hours");
   assert.ok(w.msgs.some((m) => m.dir === "out" && /\/app\/\?k=/.test(m.body)), "saved with the line (staff see what the customer got)");
 });
@@ -561,7 +561,7 @@ test("app line: without a personal key the customer gets a signed one-tap link (
   const handle = await load(), w = world();
   await handle(hook(inbound("97333111111", "is my order ready?")), ENV, { fetch: w.f, ai: fakeAI([text("Yes, order #00007 is ready 👔")]) });
   const b = w.sent[0].text.body;
-  assert.match(b, /\n\n📱 Track your orders, points & package in our app.*\nhttps:\/\/997-laundry\.github\.io\/app\/\?t=[\w-]+\.[\w-]+$/s);
+  assert.match(b, /\n\n📱 Track your orders, points & package.*in our app.*\nhttps:\/\/997-laundry\.github\.io\/app\/\?t=[\w-]+\.[\w-]+$/s);
   const body = JSON.parse(Buffer.from(b.match(/\?t=([\w-]+)\./)[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
   assert.equal(body.p, "97333111111");
   assert.ok(body.exp - Date.now() > 6.9 * 86400e3 && body.exp - Date.now() <= 7 * 86400e3, "valid 7 days");
@@ -577,4 +577,13 @@ test("app line: not for unknown numbers, not when the reply already has the app 
   const w3 = world();
   await handle(hook(inbound("97333111111", "ابي موظف")), ENV, { fetch: w3.f, ai: fakeAI([tool("request_human", { reason: "يبي موظف" }), text("حولتك للموظف 🙏")]) });
   assert.ok(!/\/app\//.test(w3.sent[0].text.body));
+});
+
+test("⚡ urgent pickup from WhatsApp is filed as urgent for staff", async () => {
+  const handle = await load(), w = world();
+  const ai = fakeAI([tool("request_pickup", { customer_name: "Ali", area: "الرفاع", address: "مجمع 901", day: "today", slot: "evening", deliver_back: true, urgent: true, notes: "" }), text("وصل طلبك المستعجل للمحل والموظف بيأكد الموعد")]);
+  await handle(hook(inbound("97333111111", "ابي استلام مستعجل الحين")), ENV, { fetch: w.f, ai });
+  const req = w.recs.find((r) => r.collection === "suspended_orders");
+  assert.ok(req && req.data.urgent === true); assert.match(req.data.notes, /⚡ مستعجل/);
+  assert.ok(ai.calls[0].tools.find((t) => t.name === "request_pickup").input_schema.properties.urgent);
 });

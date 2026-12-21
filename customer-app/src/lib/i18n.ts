@@ -45,6 +45,8 @@ const ar = {
   welcomeTitle: "أهلاً فيك في تطبيق مغسلة 997 🎉", welcome1: "🧺 تابع كل طلب لحظة بلحظة لين يجهز", welcome2: "🎟 باقتك ونقاطك وحسابك — كلها هنا وبنفس أرقام المحل", welcome3: "🚚 احجز استلام أو توصيل من البيت بضغطة", gotIt: "تمام 👍",
   installTitle: "📲 خلّ التطبيق على شاشتك الرئيسية", installIos: "في سفاري: اضغط زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية»", installAndroid: "اضغط «تثبيت» ويصير التطبيق على جوالك مثل أي تطبيق", installBtn: "تثبيت", later: "لاحقاً",
   loginKeyBad: "رابطك الشخصي تغيّر أو انتهى — أرسل «دخول» على واتساب ويوصلك رابط جديد",
+  urgentTitle: "⚡ توصيل مستعجل", urgentSub: "نستلم بأقرب وقت اليوم وترجع لك خلال {h} ساعات", urgentPrice: "السعر: {p}", urgentDouble: "ضعف السعر العادي", urgentPct: "+{n}% على السعر", urgentBadge: "⚡ مستعجل",
+  urgentPromo: "⚡ تحتاجها مستعجل؟", urgentPromoSub: "استلام وتوصيل مستعجل — جاهزة خلال {h} ساعات", urgentDeliver: "⚡ وصّلوه لي بأقرب وقت اليوم",
 };
 type Dict = typeof ar;
 const en: Dict = {
@@ -91,6 +93,8 @@ const en: Dict = {
   welcomeTitle: "Welcome to the 997 Laundry app 🎉", welcome1: "🧺 Follow every order live until it's ready", welcome2: "🎟 Your package, points and account — all here, same figures as the shop", welcome3: "🚚 Book a home pickup or delivery in one tap", gotIt: "Got it 👍",
   installTitle: "📲 Add the app to your home screen", installIos: "In Safari: tap Share ⬆️ then “Add to Home Screen”", installAndroid: "Tap “Install” and it sits on your phone like any app", installBtn: "Install", later: "Later",
   loginKeyBad: "Your personal link has changed or expired — send “login” on WhatsApp for a new one",
+  urgentTitle: "⚡ Urgent delivery", urgentSub: "We collect at the earliest time today and it's back within {h} hours", urgentPrice: "Price: {p}", urgentDouble: "double the normal price", urgentPct: "+{n}% on the price", urgentBadge: "⚡ Urgent",
+  urgentPromo: "⚡ Need it urgently?", urgentPromoSub: "Urgent pickup & delivery — ready within {h} hours", urgentDeliver: "⚡ Deliver it at the earliest time today",
 };
 export type TKey = keyof Dict;
 export const DICT: Record<Lang, Dict> = { ar, en };

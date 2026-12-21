@@ -870,6 +870,10 @@ body.auth-locked .top-logout{display:none!important}
 .app-qr-box { display: flex; justify-content: center; margin: 14px auto 8px; padding: 14px; background: #fff; border-radius: 18px; box-shadow: 0 6px 24px rgba(15, 42, 68, 0.12); width: fit-content; }
 .app-qr-box svg { display: block; width: min(260px, 70vw); height: auto; }
 
+/* ⚡ طلبات الاستلام/التوصيل المستعجلة */
+.dlv-urgent { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #fff3e0; color: #b45f00; font-weight: 800; font-size: 12px; border: 1px solid #f3c27a; }
+.dlv-card.is-urgent { border-color: #f3a73b; box-shadow: 0 0 0 2px rgba(243, 167, 59, 0.25); }
+
 </style>
 </head>
 <body class="auth-locked">
@@ -6003,9 +6007,10 @@ root.toQR997 = exports.toQR;
   // سطر التطبيق أسفل كل رسالة واتساب للعميل (لا يتكرر إن كان الرابط موجوداً أصلاً)
   function appFooter(c, L) {
     const link = appLinkFor(c), l = L || (lang === "en" || lang === "ur" ? lang : "ar");
-    return l === "en" ? `📱 Track your orders, points & package in our app — one tap and you're in:\n${link}`
-      : l === "ur" ? `📱 اپنے آرڈرز، پوائنٹس اور پیکیج ہماری ایپ میں دیکھیں — ایک ٹیپ میں داخل:\n${link}`
-      : `📱 تابع طلباتك ونقاطك وباقتك من تطبيقنا — ضغطة وحدة وتدخل حسابك:\n${link}`;
+    const u = urgentOn();
+    return l === "en" ? `📱 Track your orders, points & package${u ? " — or book ⚡ urgent pickup & delivery —" : ""} in our app, one tap and you're in:\n${link}`
+      : l === "ur" ? `📱 اپنے آرڈرز، پوائنٹس اور پیکیج${u ? " — اور ⚡ فوری پک اپ و ڈیلیوری —" : ""} ہماری ایپ میں، ایک ٹیپ میں داخل:\n${link}`
+      : `📱 تابع طلباتك ونقاطك وباقتك${u ? " واطلب ⚡ توصيل مستعجل" : ""} من تطبيقنا — ضغطة وحدة وتدخل حسابك:\n${link}`;
   }
   function withAppFooter(c, text, L) {
     const t = String(text || "");
@@ -9285,6 +9290,7 @@ root.toQR997 = exports.toQR;
     if (openReq) {
       Object.assign(draftDelivery, { pickup: true, drop: openReq.drop !== false, address: openReq.address || draftDelivery.address, reqId: openReq.id });
       if (openReq.notes && !document.getElementById("orderNotes").value) document.getElementById("orderNotes").value = openReq.notes;
+      if (openReq.urgent) { const tg = document.getElementById("orderPriorityToggle"); if (tg && !tg.checked) { tg.checked = true; tg.dispatchEvent(new Event("change")); } }
       if (!silent) toast(DL(`📥 ${cust.name} عنده موعد استلام ${openReq.source === "whatsapp" ? "من واتساب " : ""}(${whenLabel(openReq.date, openReq.slot)}) — رُبط هذا الطلب به حتى لا يتكرر`, `📥 ${cust.name} has a pickup booking${openReq.source === "whatsapp" ? " from WhatsApp" : ""} (${whenLabel(openReq.date, openReq.slot)}) — this order is linked to it so it isn't duplicated`));
     }
     renderPosDelivery();
@@ -9519,6 +9525,14 @@ root.toQR997 = exports.toQR;
   // صيغة العدد العربية الصحيحة: قطعة واحدة، قطعتان، 3–10 قطع، 11+ قطعة
   const arPcs = (k) => (k === 1 ? "قطعة واحدة" : k === 2 ? "قطعتان" : k >= 3 && k <= 10 ? `${k} قطع` : `${k} قطعة`);
   const SIGN = { ar: "فريق 997 Laundry 💙", en: "The 997 Laundry team 💙", ur: "997 Laundry ٹیم 💙" };
+  // ⚡ وصف الخدمة المستعجلة من إعدادات المحل (الساعات والسعر)
+  function URG_TXT(L) {
+    const h = Number(settings.urgentHours) || 6, pct = settings.urgentPercent === undefined ? 100 : Number(settings.urgentPercent) || 0;
+    return L === "en" ? `ready within ${h} hours of pickup${pct ? ` (+${pct}% on the price)` : ""}`
+      : L === "ur" ? `وصولی کے ${h} گھنٹے کے اندر تیار${pct ? ` (قیمت +${pct}%)` : ""}`
+      : `جاهزة خلال ${h} ساعات من الاستلام${pct ? ` (${pct === 100 ? "ضعف السعر العادي" : `+${pct}% على السعر`})` : ""}`;
+  }
+  const urgentOn = () => settings.urgentHours === undefined || Number(settings.urgentHours) > 0;
   function waMsg(kind, d) {
     const L = lang === "en" || lang === "ur" ? lang : "ar";
     const n = d.name || "";
@@ -9557,9 +9571,9 @@ root.toQR997 = exports.toQR;
         ur: () => `السلام علیکم ${n} 🌸\nآپ کے آرڈر #${d.number} کی رسید:\n🧾 ${d.link}\n\nکسی بھی وقت کھول کر محفوظ کریں 😊\n${SIGN.ur}`,
       },
       pickup_booked: {
-        ar: () => `هلا والله ${n} 🚚\nتم تأكيد موعد استلام ملابسك من البيت ✅\n\n📅 الموعد: ${d.when}\n📍 العنوان: ${d.address || "—"}\n💰 رسوم المشوار: ${d.fee}\n\nبنبلغك أول ما يطلع المندوب 🛵\n${SIGN.ar}`,
-        en: () => `Hi ${n} 🚚\nYour home pickup is confirmed ✅\n\n📅 When: ${d.when}\n📍 Address: ${d.address || "—"}\n💰 Trip fee: ${d.fee}\n\nWe'll let you know when the driver is on the way 🛵\n${SIGN.en}`,
-        ur: () => `السلام علیکم ${n} 🚚\nگھر سے کپڑے وصول کرنے کا وقت طے ہو گیا ✅\n\n📅 وقت: ${d.when}\n📍 پتہ: ${d.address || "—"}\n💰 فیس: ${d.fee}\n\nڈرائیور روانہ ہوتے ہی اطلاع دیں گے 🛵\n${SIGN.ur}`,
+        ar: () => `هلا والله ${n} 🚚\nتم تأكيد موعد استلام ملابسك من البيت ✅\n\n📅 الموعد: ${d.when}\n📍 العنوان: ${d.address || "—"}${d.urgent ? `\n⚡ خدمة مستعجلة: ${URG_TXT("ar")}` : ""}\n💰 رسوم المشوار: ${d.fee}\n\nبنبلغك أول ما يطلع المندوب 🛵\n${SIGN.ar}`,
+        en: () => `Hi ${n} 🚚\nYour home pickup is confirmed ✅\n\n📅 When: ${d.when}\n📍 Address: ${d.address || "—"}${d.urgent ? `\n⚡ Urgent service: ${URG_TXT("en")}` : ""}\n💰 Trip fee: ${d.fee}\n\nWe'll let you know when the driver is on the way 🛵\n${SIGN.en}`,
+        ur: () => `السلام علیکم ${n} 🚚\nگھر سے کپڑے وصول کرنے کا وقت طے ہو گیا ✅\n\n📅 وقت: ${d.when}\n📍 پتہ: ${d.address || "—"}${d.urgent ? `\n⚡ فوری سروس: ${URG_TXT("ur")}` : ""}\n💰 فیس: ${d.fee}\n\nڈرائیور روانہ ہوتے ہی اطلاع دیں گے 🛵\n${SIGN.ur}`,
       },
       pickup_onway: {
         ar: () => `هلا ${n} 🛵\nالمندوب في الطريق لك الحين لاستلام ملابسك 🧺\n📍 ${d.address || ""}\n\nجهّز الملابس لو سمحت، وشكراً لك 🌷\n${SIGN.ar}`,
@@ -9567,9 +9581,9 @@ root.toQR997 = exports.toQR;
         ur: () => `السلام علیکم ${n} 🛵\nہمارا ڈرائیور آپ کے کپڑے لینے کے لیے روانہ ہو چکا ہے 🧺\n📍 ${d.address || ""}\n\nبراہ کرم کپڑے تیار رکھیں — شکریہ 🌷\n${SIGN.ur}`,
       },
       drop_booked: {
-        ar: () => `هلا ${n} 🚚\nتم تأكيد توصيل طلبك رقم #${d.number} للبيت ✅\n\n📅 الموعد: ${d.when}\n📍 العنوان: ${d.address || "—"}\n\nبنبلغك أول ما يطلع المندوب 🛵\n${SIGN.ar}`,
-        en: () => `Hi ${n} 🚚\nHome delivery of your order #${d.number} is confirmed ✅\n\n📅 When: ${d.when}\n📍 Address: ${d.address || "—"}\n\nWe'll let you know when the driver is on the way 🛵\n${SIGN.en}`,
-        ur: () => `السلام علیکم ${n} 🚚\nآپ کے آرڈر #${d.number} کی گھر ڈیلیوری طے ہو گئی ✅\n\n📅 وقت: ${d.when}\n📍 پتہ: ${d.address || "—"}\n\nڈرائیور روانہ ہوتے ہی اطلاع دیں گے 🛵\n${SIGN.ur}`,
+        ar: () => `هلا ${n} 🚚\nتم تأكيد توصيل طلبك رقم #${d.number} للبيت ✅\n\n📅 الموعد: ${d.when}\n📍 العنوان: ${d.address || "—"}${d.urgent ? `\n⚡ خدمة مستعجلة: ${URG_TXT("ar")}` : ""}\n\nبنبلغك أول ما يطلع المندوب 🛵\n${SIGN.ar}`,
+        en: () => `Hi ${n} 🚚\nHome delivery of your order #${d.number} is confirmed ✅\n\n📅 When: ${d.when}\n📍 Address: ${d.address || "—"}${d.urgent ? `\n⚡ Urgent service: ${URG_TXT("en")}` : ""}\n\nWe'll let you know when the driver is on the way 🛵\n${SIGN.en}`,
+        ur: () => `السلام علیکم ${n} 🚚\nآپ کے آرڈر #${d.number} کی گھر ڈیلیوری طے ہو گئی ✅\n\n📅 وقت: ${d.when}\n📍 پتہ: ${d.address || "—"}${d.urgent ? `\n⚡ فوری سروس: ${URG_TXT("ur")}` : ""}\n\nڈرائیور روانہ ہوتے ہی اطلاع دیں گے 🛵\n${SIGN.ur}`,
       },
       dlv_missed: {
         ar: () => `هلا ${n} 🌷\nحاول المندوب ${d.kind === "drop" ? `يوصل طلبك رقم #${d.number}` : "يستلم ملابسك"} اليوم وما قدرنا نوصل لك 🙏\n📅 الموعد الجديد: ${d.when}\n\nإذا يناسبك وقت ثاني ردّ علينا هنا 😊\n${SIGN.ar}`,
@@ -12834,6 +12848,7 @@ root.toQR997 = exports.toQR;
         { id: "date", label: DL("📅 اليوم", "📅 Day"), type: "select", value: days[0].value, options: days },
         { id: "slot", label: DL("⏰ الوقت", "⏰ Time"), type: "select", value: nowSlot(), options: DLV_SLOTS.map((x) => ({ value: x.v, label: lang === "ar" ? x.ar : x.en })) },
         { id: "drop", label: DL("بعد التنظيف", "After cleaning"), type: "select", value: "yes", options: [{ value: "yes", label: DL("📦 نرجّعها للبيت (توصيل)", "📦 Deliver back home") }, { value: "no", label: DL("🏪 العميل يستلم من المحل", "🏪 Customer collects from the shop") }] },
+        { id: "urgent", label: DL("⚡ الخدمة", "⚡ Service"), type: "select", value: "no", options: [{ value: "no", label: DL("عادي", "Normal") }, { value: "yes", label: DL(`⚡ مستعجل — ${URG_TXT("ar")}`, `⚡ Urgent — ${URG_TXT("en")}`) }] },
         { id: "notes", label: DL("📝 ملاحظة للمندوب (اختياري)", "📝 Note for the driver (optional)"), type: "text", placeholder: DL("مثال: اتصل قبل الوصول", "e.g. call before arriving") },
       ],
       submitLabel: DL("✓ حفظ الموعد", "✓ Save booking"), cancelLabel: DL("إلغاء", "Cancel"),
@@ -12853,7 +12868,7 @@ root.toQR997 = exports.toQR;
         const dup = openPickupFor(c.id);
         if (dup) { toast(DL(`⚠ ${c.name} عنده موعد استلام مفتوح ${whenLabel(dup.date, dup.slot)}${dup.source === "whatsapp" ? " (من واتساب)" : ""} — لا حاجة لحجز ثانٍ. عدّله من صفحة التوصيل.`, `⚠ ${c.name} already has an open pickup ${whenLabel(dup.date, dup.slot)}${dup.source === "whatsapp" ? " (from WhatsApp)" : ""} — no second booking needed. Edit it on the delivery page.`)); return false; }
         const now = new Date().toISOString();
-        const req = { id: uid(), kind: "pickup", customerId: c.id, customerName: c.name, address: v.address, date: v.date, slot: v.slot, drop: v.drop !== "no", notes: v.notes, status: "new",
+        const req = { id: uid(), kind: "pickup", customerId: c.id, customerName: c.name, address: v.address, date: v.date, slot: v.slot, drop: v.drop !== "no", notes: v.notes, status: "new", ...(v.urgent === "yes" ? { urgent: true } : {}),
           items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: me ? me.name : "" };
         suspendedOrders.unshift(req);
         if (!c.address) c.address = v.address;
@@ -12861,7 +12876,7 @@ root.toQR997 = exports.toQR;
         logActivity(`🚚 حجز استلام من البيت — ${c.name} — ${whenLabel(v.date, v.slot)} — ${v.address}`);
         const fee = tripFeeText(c.id);
         setTimeout(() => waPrompt(DL("✓ تم حفظ الموعد", "✓ Booking saved"), DL(`${c.name} — ${whenLabel(v.date, v.slot)} — رسوم المشوار: ${fee}. ترسل التأكيد للعميل؟`, `${c.name} — ${whenLabel(v.date, v.slot)} — trip fee: ${fee}. Send the confirmation to the customer?`), DL("📲 إرسال التأكيد على واتساب", "📲 Send confirmation on WhatsApp"), () => {
-          openWhatsApp(c.phone, waMsg("pickup_booked", { name: c.name, when: whenLabel(v.date, v.slot), address: v.address, fee }));
+          openWhatsApp(c.phone, waMsg("pickup_booked", { name: c.name, when: whenLabel(v.date, v.slot), address: v.address, fee, urgent: v.urgent === "yes" }));
         }), 50);
         if (currentPage === "delivery") renderDeliveryPage();
         updateDeliveryBadge();
@@ -12952,8 +12967,8 @@ root.toQR997 = exports.toQR;
     const mine = (() => { try { return localStorage.getItem("l997_dlv_mine") === "1"; } catch (e) { return false; } })();
     const isMine = (drvId, drvName) => !mine || !me || drvId === me.id || (!drvId && drvName === me.name) || (!drvId && !drvName);
     const RANK = { onway: 0, collected: 1, new: 2 };
-    const reqs = pickupRequests().filter((r) => isMine(r.driverId, r.driver)).sort((a, b) => (RANK[a.status] ?? 2) - (RANK[b.status] ?? 2) || String(a.date || "9").localeCompare(String(b.date || "9")) || (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || String(a.createdAt).localeCompare(String(b.createdAt)));
-    const dreqs = dropRequests();
+    const reqs = pickupRequests().filter((r) => isMine(r.driverId, r.driver)).sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || (RANK[a.status] ?? 2) - (RANK[b.status] ?? 2) || String(a.date || "9").localeCompare(String(b.date || "9")) || (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || String(a.createdAt).localeCompare(String(b.createdAt)));
+    const dreqs = dropRequests().slice().sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0)); // ⚡ urgent first
     const dropOrders = orders.filter((o) => o.delivery && o.delivery.drop && o.status !== "cancelled");
     const toDeliver = dropOrders.filter((o) => o.status === "ready" && o.delivery.dropStatus !== "done" && isMine(o.delivery.driverId, o.delivery.driver)).sort((a, b) => (a.delivery.dropStatus === "onway" ? 0 : 1) - (b.delivery.dropStatus === "onway" ? 0 : 1) || String(a.delivery.date || "9").localeCompare(String(b.delivery.date || "9")) || (SLOT_ORDER[a.delivery.slot] ?? 9) - (SLOT_ORDER[b.delivery.slot] ?? 9));
     const working = dropOrders.filter((o) => !["ready", "delivered", "cancelled"].includes(o.status));
@@ -12996,8 +13011,8 @@ root.toQR997 = exports.toQR;
     const reqCard = (r) => {
       const c = custOf(r.customerId), late = r.date && r.date < today, st = r.status || "new";
       const n = st === "onway" ? 1 : st === "collected" ? 2 : 0;
-      return `<div class="dlv-card ${late ? "late" : ""} ${st !== "new" ? "moving" : ""}" data-card="${r.id}">
-        <div class="dlv-card-top"><b>${esc(c.name)}</b>${srcBadge(r)}${pkgBadge(r.customerId)}</div>
+      return `<div class="dlv-card ${late ? "late" : ""} ${st !== "new" ? "moving" : ""} ${r.urgent ? "is-urgent" : ""}" data-card="${r.id}">
+        <div class="dlv-card-top"><b>${esc(c.name)}</b>${r.urgent ? `<span class="dlv-urgent">⚡ ${DL("مستعجل", "Urgent")}</span>` : ""}${srcBadge(r)}${pkgBadge(r.customerId)}</div>
         ${steps(n, [DL("موعد", "Booked"), DL("في الطريق", "On the way"), DL("مع المندوب", "With driver"), DL("وصلت المحل", "At the shop")])}
         <div class="dlv-line">📍 ${esc(r.address || "—")}</div>
         <div class="dlv-line">⏰ <b>${esc(whenLabel(r.date, r.slot))}</b>${late ? ` · <b style="color:var(--danger)">${DL("متأخر", "Late")}</b>` : ""} · ${r.drop !== false ? DL("📦 مع توصيل", "📦 with delivery back") : DL("🏪 يستلم من المحل", "🏪 collects at shop")}</div>
@@ -13015,8 +13030,8 @@ root.toQR997 = exports.toQR;
     };
     const dreqCard = (r) => {
       const c = custOf(r.customerId), o = orders.find((x) => x.id === r.orderId) || orders.find((x) => r.orderNumber && String(x.number).replace(/^0+/, "") === String(r.orderNumber).replace(/^0+/, "") && x.customerId === r.customerId);
-      return `<div class="dlv-card">
-        <div class="dlv-card-top"><b>${esc(c.name)}</b>${o ? `<span class="dlv-no">#${esc(o.number)}</span>` : ""}${srcBadge(r)}</div>
+      return `<div class="dlv-card ${r.urgent ? "is-urgent" : ""}">
+        <div class="dlv-card-top"><b>${esc(c.name)}</b>${o ? `<span class="dlv-no">#${esc(o.number)}</span>` : ""}${r.urgent ? `<span class="dlv-urgent">⚡ ${DL("مستعجل", "Urgent")}</span>` : ""}${srcBadge(r)}</div>
         <div class="dlv-wa">${r.source === "app" ? "📱" : "📲"} ${DL("العميل طلب توصيل طلبه للبيت — بانتظار تأكيدك", "Customer asked for home delivery — waiting for you to confirm")}</div>
         <div class="dlv-line">📍 ${esc(r.address || "—")}</div>
         <div class="dlv-line">⏰ <b>${esc(whenLabel(r.date, r.slot))}</b>${o ? ` · <span class="status-badge status-${o.status}">${esc(statusLabel(o.status))}</span>` : ` · <b style="color:var(--danger)">${DL("لم يُحدد الطلب", "Order not identified")}</b>`}</div>
@@ -13143,7 +13158,7 @@ root.toQR997 = exports.toQR;
     q("[data-req-confirm]").forEach((b) => (b.onclick = async () => {
       const r = suspendedOrders.find((x) => x.id === b.dataset.reqConfirm); if (!r) return;
       const c = custOf(r.customerId), fee = tripFeeText(r.customerId);
-      const sent = await sendWa(c.phone, waMsg("pickup_booked", { name: c.name, when: whenLabel(r.date, r.slot), address: r.address, fee }));
+      const sent = await sendWa(c.phone, waMsg("pickup_booked", { name: c.name, when: whenLabel(r.date, r.slot), address: r.address, fee, urgent: !!r.urgent }));
       r.needsConfirm = false; r.confirmedAt = new Date().toISOString(); r.confirmedBy = me ? me.name : "";
       saveReqs();
       logActivity(`✓ تأكيد موعد استلام (من واتساب) — ${r.customerName} — ${whenLabel(r.date, r.slot)}`);
@@ -13167,7 +13182,7 @@ root.toQR997 = exports.toQR;
         Object.assign(r, { date: v.date, slot: v.slot, address: v.address || r.address });
         saveReqs(); logActivity(`✎ تعديل موعد استلام ${r.customerName} — ${whenLabel(r.date, r.slot)}`);
         const c = custOf(r.customerId);
-        if (v.notify === "yes" && c.phone) sendWa(c.phone, waMsg("pickup_booked", { name: c.name, when: whenLabel(r.date, r.slot), address: r.address, fee: tripFeeText(r.customerId) }));
+        if (v.notify === "yes" && c.phone) sendWa(c.phone, waMsg("pickup_booked", { name: c.name, when: whenLabel(r.date, r.slot), address: r.address, fee: tripFeeText(r.customerId), urgent: !!r.urgent }));
         renderDeliveryPage();
       });
     }));
@@ -13220,7 +13235,7 @@ root.toQR997 = exports.toQR;
       suspendedOrders = suspendedOrders.filter((x) => x.id !== rid);
       saveReqs(); logActivity(`✓ تأكيد توصيل الطلب #${o.number} (طلب من واتساب) — ${whenLabel(r.date, r.slot)} — ${r.address}`);
       const c = custOf(o.customerId);
-      const sent = await sendWa(c.phone, waMsg("drop_booked", { name: c.name, number: o.number, when: whenLabel(r.date, r.slot), address: o.delivery.address }));
+      const sent = await sendWa(c.phone, waMsg("drop_booked", { name: c.name, number: o.number, when: whenLabel(r.date, r.slot), address: o.delivery.address, urgent: !!r.urgent }));
       toast(sent ? DL("✓ تأكد التوصيل وأُرسل للعميل", "✓ Delivery confirmed and sent to the customer") : DL("✓ تأكد التوصيل", "✓ Delivery confirmed"));
       renderDeliveryPage(); updateDeliveryBadge();
     }));
@@ -13326,8 +13341,14 @@ root.toQR997 = exports.toQR;
     if (kind === "app") {
       const link = appLinkFor(c), next = Math.max(0, cfg.redeemPoints - (st.points % cfg.redeemPoints || 0));
       return en
-        ? `Hi ${n} 📱✨\n997 Laundry now has its own app — made for you:\n\n🧺 Follow every order live (received → ready → delivered)\n🎟 Your package: pieces left & deliveries\n💳 Your loyalty card ${tierLabel(st)} · ⭐ ${pts}\n🎁 Every ${cfg.redeemPoints} points = ${money(cfg.redeemValue)} off${st.points >= cfg.redeemPoints ? " — you can already redeem now!" : ` — only ${fmtPts(next)} more to your next reward`}\n🚚 Book home pickup or delivery in one tap\n\n👇 Your personal link — one tap and you're in, no password:\n${link}\n\n💡 Add it to your home screen so it's always with you\n${SIG}`
-        : `هلا والله ${n} 📱✨\nصار لمغسلة 997 تطبيق خاص فيك:\n\n🧺 تابع طلباتك أول بأول (استلام ← جاهز ← تسليم)\n🎟 باقتك: كم قطعة باقية وكم توصيلة\n💳 بطاقة ولائك ${tierLabel(st)} · ⭐ ${pts}\n🎁 كل ${cfg.redeemPoints} نقطة = ${money(cfg.redeemValue)} خصم${st.points >= cfg.redeemPoints ? " — تقدر تستبدل نقاطك الحين!" : ` — باقي لك ${fmtPts(next)} نقطة على الجائزة الجاية`}\n🚚 اطلب استلام أو توصيل من البيت بضغطة\n\n👇 رابطك الخاص — ضغطة وحدة وتدخل حسابك بدون كلمة سر:\n${link}\n\n💡 أضفه للشاشة الرئيسية عشان يكون دايماً عندك\n${SIG}`;
+        ? `Hi ${n} 📱✨\n997 Laundry now has its own app — made for you:\n\n🧺 Follow every order live (received → ready → delivered)\n🎟 Your package: pieces left & deliveries\n💳 Your loyalty card ${tierLabel(st)} · ⭐ ${pts}\n🎁 Every ${cfg.redeemPoints} points = ${money(cfg.redeemValue)} off${st.points >= cfg.redeemPoints ? " — you can already redeem now!" : ` — only ${fmtPts(next)} more to your next reward`}\n🚚 Book home pickup or delivery in one tap${urgentOn() ? `\n⚡ In a hurry? Urgent service — ${URG_TXT("en")}` : ""}\n\n👇 Your personal link — one tap and you're in, no password:\n${link}\n\n💡 Add it to your home screen so it's always with you\n${SIG}`
+        : `هلا والله ${n} 📱✨\nصار لمغسلة 997 تطبيق خاص فيك:\n\n🧺 تابع طلباتك أول بأول (استلام ← جاهز ← تسليم)\n🎟 باقتك: كم قطعة باقية وكم توصيلة\n💳 بطاقة ولائك ${tierLabel(st)} · ⭐ ${pts}\n🎁 كل ${cfg.redeemPoints} نقطة = ${money(cfg.redeemValue)} خصم${st.points >= cfg.redeemPoints ? " — تقدر تستبدل نقاطك الحين!" : ` — باقي لك ${fmtPts(next)} نقطة على الجائزة الجاية`}\n🚚 اطلب استلام أو توصيل من البيت بضغطة${urgentOn() ? `\n⚡ مستعجل؟ عندنا خدمة مستعجلة — ${URG_TXT("ar")}` : ""}\n\n👇 رابطك الخاص — ضغطة وحدة وتدخل حسابك بدون كلمة سر:\n${link}\n\n💡 أضفه للشاشة الرئيسية عشان يكون دايماً عندك\n${SIG}`;
+    }
+    if (kind === "urgent") {
+      const link = appLinkFor(c);
+      return en
+        ? `Hi ${n} ⚡\nNeed your clothes fast? Meet our *urgent pickup & delivery*:\n\n🛵 We collect from your home at the earliest time\n🧺 Cleaned and ironed as a priority — ${URG_TXT("en")}\n🚚 Back at your door, crisp and ready\n\n📱 Book it in one tap from our app (turn on ⚡ Urgent):\n${link}\nor just reply here with “urgent” 😊\n${SIG}`
+        : `هلا والله ${n} ⚡\nتحتاج ملابسك بسرعة؟ جربت خدمتنا *للاستلام والتوصيل المستعجل*؟\n\n🛵 نستلم من بيتك بأقرب وقت\n🧺 غسيل وكوي بأولوية — ${URG_TXT("ar")}\n🚚 ترجع لين باب بيتك مرتبة وجاهزة\n\n📱 اطلبها بضغطة من تطبيقنا (فعّل ⚡ مستعجل):\n${link}\nأو بس رد علينا هنا بكلمة «مستعجل» 😊\n${SIG}`;
     }
     if (kind === "winback") return en
       ? `Hi ${n} 👋\nWe've missed you at 997 Laundry! 💙\n${opt.code ? `Welcome back with ${opt.pct}% off your next order — code *${opt.code}* (until ${opt.until}) 🎁\n` : ""}We can also collect from your home — just reply here 🚚\n${SIG}`
@@ -13347,7 +13368,7 @@ root.toQR997 = exports.toQR;
   const KIND_META = {
     due: { ic: "💳", ar: "تذكير بالمتبقي", en: "Payment reminder" }, thanks: { ic: "💙", ar: "رسالة شكر", en: "Thank-you" },
     offer: { ic: "🎁", ar: "خصم خاص", en: "Special discount" }, points: { ic: "⭐", ar: "رصيد النقاط", en: "Points balance" },
-    app: { ic: "📱", ar: "تعريف بالتطبيق والنقاط", en: "Our app & points" },
+    app: { ic: "📱", ar: "تعريف بالتطبيق والنقاط", en: "Our app & points" }, urgent: { ic: "⚡", ar: "توصيل مستعجل", en: "Urgent delivery" },
     winback: { ic: "👋", ar: "اشتقنا لك", en: "We miss you" }, custom: { ic: "✏️", ar: "رسالة مخصصة", en: "Custom message" },
   };
   function startCampaign(kind) {

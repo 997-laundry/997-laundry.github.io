@@ -31,7 +31,7 @@ function reply(body) {
       packages: [{ id: "p1", name: "غسيل وكوي 50 قطعة", service: "washiron", pieces: 50, price: 16.9, perPiece: 0.338, validDays: 60, trips: 4, tripsPeriod: "total", bonus: "", itemsLimited: false, offer: { title: "عرض العيد الوطني", titleEn: "National Day offer", to: "2099-12-19", bonusPieces: 16, price: 16.9 } },
         { id: "p2", name: "غسيل وكوي 100 قطعة", service: "washiron", pieces: 100, price: 30, perPiece: 0.3, validDays: 90, trips: 8, tripsPeriod: "total", bonus: "لحاف مجاني", itemsLimited: false }],
       offers: [{ id: "of1", title: "عرض العيد الوطني", titleEn: "National Day offer", kind: "bonus", value: 16, scope: "all", from: "2026-12-15", to: "2099-12-19", details: "", live: true }],
-      delivery: { on: true, fee: 0.5, pkgFree: 4, pkgFee: 0.5, freeOver: 0, slots: ["morning", "noon", "evening", "night"] }, urgent: { hours: 6, normalHours: 24 } };
+      delivery: { on: true, fee: 0.5, pkgFree: 4, pkgFee: 0.5, freeOver: 0, slots: ["morning", "noon", "evening", "night"] }, urgent: { hours: 6, normalHours: 24, percent: 100, on: true } };
     case "login_start": return { code: "997-482913", nonce: "n", expiresAt: Date.now() + 600000, shopNumber: "97339599902", text: "رمز", link: "https://wa.me/97339599902?text=x" };
     case "login_check": return calls.filter((c) => c.action === "login_check").length >= 2 ? { ok: true, token: "tok", customer: { id: "c1", name: "أم أحمد", phone: "97339692392" } } : { ok: false, waiting: true };
     case "home": return { customer: { id: "c1", name: "أم أحمد", phone: "97339692392", area: "الرفاع", address: "منزل 1043 طريق 2120 مجمع 921", since: "2025-03-10T10:00:00Z" }, balance: -1, debt: 1, credit: 0,
@@ -106,6 +106,15 @@ function reply(body) {
   const bk = calls.find((c) => c.action === "book_pickup");
   check("pickup booked: today, night slot, note, deliver back", bk && bk.slot === "night" && bk.date === today && bk.notes === "اتصل قبل" && bk.drop === true, JSON.stringify(bk));
   check("…and the customer is told the shop will confirm", /أبشر! وصل طلبك/.test(await text()));
+  // ⚡ urgent pickup from the home promo
+  await page.goto(base); await page.waitForTimeout(1500);
+  check("⚡ home promotes urgent pickup & delivery (hours & price)", /تحتاجها مستعجل/.test(await text()) && /جاهزة خلال 6 ساعات/.test(await text()) && /ضعف السعر العادي/.test(await text()));
+  await tap("تحتاجها مستعجل"); await page.waitForTimeout(1200);
+  check("…tapping it opens booking with ⚡ urgent already on", /توصيل مستعجل/.test(await text()) && await page.isChecked('[data-testid="urgent"] input, input[data-testid="urgent"]').catch(() => null) !== false);
+  const nb = calls.filter((c) => c.action === "book_pickup").length;
+  await tap("تأكيد الحجز"); await page.waitForTimeout(1000);
+  const ub = calls.filter((c) => c.action === "book_pickup")[nb];
+  check("the urgent booking is sent as urgent for today", ub && ub.urgent === true && ub.date === today, JSON.stringify(ub));
   await page.goto(base + "prices"); await page.waitForTimeout(1500);
   check("prices: live list and packages with per-piece price", /ثوب/.test(await text()) && /0.500/.test(await text()) && /0.338/.test(await text()) && /لحاف مجاني/.test(await text()));
   check("prices: the live offer shows on the package (66 pieces, +16 free)", /عرض العيد الوطني/.test(await text()) && /66/.test(await text()) && /\+16/.test(await text()));

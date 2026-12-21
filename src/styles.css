@@ -849,3 +849,7 @@ body.auth-locked .top-logout{display:none!important}
 /* 📱 QR دخول التطبيق */
 .app-qr-box { display: flex; justify-content: center; margin: 14px auto 8px; padding: 14px; background: #fff; border-radius: 18px; box-shadow: 0 6px 24px rgba(15, 42, 68, 0.12); width: fit-content; }
 .app-qr-box svg { display: block; width: min(260px, 70vw); height: auto; }
+
+/* ⚡ طلبات الاستلام/التوصيل المستعجلة */
+.dlv-urgent { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #fff3e0; color: #b45f00; font-weight: 800; font-size: 12px; border: 1px solid #f3c27a; }
+.dlv-card.is-urgent { border-color: #f3a73b; box-shadow: 0 0 0 2px rgba(243, 167, 59, 0.25); }

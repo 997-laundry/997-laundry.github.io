@@ -10,6 +10,7 @@ import { LoyaltyCard } from "../../components/LoyaltyCard";
 import { OfferBanner } from "../../components/OfferBanner";
 import { MoneyCard } from "../../components/MoneyCard";
 import { Welcome } from "../../components/Welcome";
+import { UrgentPromo } from "../../components/Urgent";
 import { C } from "../../lib/theme";
 import { bhToday, dayLabel, slotKey } from "../../lib/i18n";
 import { SHOP_WHATSAPP } from "../../lib/config";
@@ -55,12 +56,14 @@ export default function HomeScreen() {
         </Card>
       </Row>
 
+      <UrgentPromo />
+
       {home.requests.length ? <>
         <Section title={`⏳ ${t("pending")}`} />
         {home.requests.map((r) => (
           <Card key={r.id} tone="soft" style={{ marginBottom: 10 }}>
             <Row style={{ justifyContent: "space-between" }}>
-              <T w="b">{r.kind === "pickup" ? `🚚 ${t("pickupReq")}` : `📦 ${t("dropReq")} #${r.orderNumber}`}</T>
+              <T w="b">{r.kind === "pickup" ? `🚚 ${t("pickupReq")}` : `📦 ${t("dropReq")} #${r.orderNumber}`}{r.urgent ? `  ${t("urgentBadge")}` : ""}</T>
               <Badge label={r.confirmed ? t("confirmedReq") : t("awaiting")} color={r.confirmed ? C.green : C.orange} bg={r.confirmed ? C.greenSoft : C.orangeSoft} />
             </Row>
             <T color={C.muted} size={14} style={{ marginTop: 4 }}>⏰ {dayLabel(r.date, lang, bhToday())} · {t(slotKey(r.slot))}</T>
