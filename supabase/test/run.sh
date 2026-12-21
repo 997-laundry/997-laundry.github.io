@@ -9,7 +9,8 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 createdb "$DB"
 trap 'dropdb "$DB"' EXIT
 psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f "$DIR/auth_stub.sql" -f "$DIR/../setup.sql" -f "$DIR/../setup.sql" >/dev/null 2>&1
-OUT=$(psql -X -d "$DB" -f "$DIR/security_test.sql" 2>&1)
+psql -X -q -v ON_ERROR_STOP=1 -d "$DB" -f "$DIR/../ads_attribution.sql" -f "$DIR/../ads_attribution.sql" >/dev/null 2>&1
+OUT=$(psql -X -d "$DB" -f "$DIR/security_test.sql" -f "$DIR/ads_test.sql" 2>&1)
 echo "$OUT" | sed -n 's/^.*NOTICE:  //p'
 PASS=$(echo "$OUT" | grep -c "NOTICE:  PASS" || true)
 FAIL=$(echo "$OUT" | grep -c "NOTICE:  FAIL" || true)

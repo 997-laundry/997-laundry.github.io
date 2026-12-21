@@ -28,7 +28,7 @@ function world(opts = {}) {
     { collection: "orders", record_id: "o1", data: { id: "o1", number: "00007", customerId: "c1", status: "ready", items: [{ qty: 3 }], payment: { total: 1.5, paid: 0 }, paymentConfirmed: false, createdAt: "2026-11-01T10:00:00Z" } },
     { collection: "orders", record_id: "o2", data: { id: "o2", number: "00008", customerId: "c2", status: "received", items: [{ qty: 9 }], payment: { total: 9.9, paid: 0 }, createdAt: "2026-11-02T10:00:00Z" } },
   ].map((r) => ({ shop_id: SHOP, deleted: false, ...r }));
-  const threads = [], msgs = [], sent = [], reads = [], buttons = [];
+  const threads = [], msgs = [], sent = [], reads = [], buttons = [], refs = [];
   let mid = 1;
   const q = (url) => { const u = new URL(url); const o = {}; u.searchParams.forEach((v, k) => { o[k] = v; }); return { table: u.pathname.split("/rest/v1/")[1], o }; };
   const match = (row, o) => Object.entries(o).every(([k, v]) => {
@@ -53,7 +53,7 @@ function world(opts = {}) {
     const { table, o } = q(url);
     if (table === "shops") return res([{ id: SHOP }]);
     if (table === "shop_members") return res(o.user_id === "eq.u1" ? [{ shop_id: SHOP, role: "worker", display_name: "Yaseen" }] : []);
-    const store = table === "records" ? recs : table === "wa_threads" ? threads : table === "wa_messages" ? msgs : null;
+    const store = table === "records" ? recs : table === "wa_threads" ? threads : table === "wa_messages" ? msgs : table === "wa_referrals" ? refs : null;
     if (!store) return res({}, 404);
     if (method === "GET") {
       let rows = store.filter((r) => match(r, o));
@@ -72,7 +72,7 @@ function world(opts = {}) {
     }
     return res({}, 405);
   };
-  return { f, recs, threads, msgs, sent, reads, buttons, settings };
+  return { f, recs, threads, msgs, sent, reads, buttons, refs, settings };
 }
 
 // ---------- fake Claude: a script of turns ----------
@@ -515,4 +515,28 @@ test("🎉 offers: with no offer set the assistant is told there is none (so it 
   const handle = await load(), w = world(), ai = fakeAI([text("هلا")]);
   await handle(hook(inbound("97333111111", "عندكم عروض؟")), ENV, { fetch: w.f, ai });
   assert.match(ai.calls[0].system[1].text, /العروض الحالية: لا يوجد عرض خاص حالياً/);
+});
+
+test("click-to-WhatsApp ad: Meta's referral (Ad ID, click id) is saved once, even with the assistant switched off", async () => {
+  const handle = await load(), w = world({ bot: { enabled: false } }), ai = fakeAI([text("x")]);
+  const body = inbound("97333111111", "Hello! Can I get more info on this?", { referral: { source_type: "ad", source_id: "120252567696090455", source_url: "https://www.instagram.com/p/x", ctwa_clid: "ARAkLk", headline: "غسيل + كوي", body: "…", media_type: "image" } });
+  await handle(hook(body), ENV, { fetch: w.f, ai }); await handle(hook(body), ENV, { fetch: w.f, ai });
+  assert.equal(w.refs.length, 1);
+  assert.deepEqual({ ...w.refs[0], wa_id: undefined }, { shop_id: SHOP, phone: "97333111111", wa_id: undefined, source_type: "ad", source_id: "120252567696090455", source_url: "https://www.instagram.com/p/x", ctwa_clid: "ARAkLk", headline: "غسيل + كوي", ad_code: null });
+  assert.equal(ai.calls.length, 0, "assistant off: no AI reply"); assert.equal(w.sent.length, 0);
+});
+
+test("ad code in the first message (#AD-NAT16) is saved as a fallback; ordinary messages and order numbers save nothing", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("هلا")]);
+  await handle(hook(inbound("97333222222", "مرحبا ابي العرض #ad-nat16")), ENV, { fetch: w.f, ai });
+  await handle(hook(inbound("97333222222", "وين طلبي #00008")), ENV, { fetch: w.f, ai });
+  await handle(hook(inbound("97333222222", "عندكم add on?")), ENV, { fetch: w.f, ai });
+  assert.equal(w.refs.length, 1); assert.equal(w.refs[0].ad_code, "NAT16"); assert.equal(w.refs[0].source_id, null);
+});
+
+test("a failure saving the referral never stops the reply", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("هلا والله")]);
+  const f = (url, opt) => (url.includes("/wa_referrals") ? Promise.resolve(new Response("{}", { status: 404 })) : w.f(url, opt));
+  await handle(hook(inbound("97333111111", "هلا", { referral: { source_type: "ad", source_id: "1" } })), ENV, { fetch: f, ai });
+  assert.equal(w.sent.length, 1);
 });
