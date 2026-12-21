@@ -209,6 +209,8 @@ const TOOLS = [
   { name: "submit_feedback", description: "Record a complaint, suggestion or praise for the management.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["kind", "message", "order_number"], properties: { kind: { type: "string", enum: ["complaint", "suggestion", "praise"] }, message: { type: "string" }, order_number: { type: "string", description: "'' if none" } } } },
 ];
 const LOGIN_CODE = /997[-\s]?\d{6}/;
+// ad code in a prefilled first message, e.g. "#AD-NAT16" (one per ad; the ad's name in Meta carries the same code)
+const AD_CODE = /#AD[-_ ]?([A-Za-z0-9]{2,12})\b/i;
 // "دخول" / "login" etc. sent alone: the customer wants into the customer app — answered with a personal one-tap link
 const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
 // one-tap sign-in link for the customer app, signed with customer-api's secret (customer-api "link_login" checks it, 30 min, once)
@@ -415,6 +417,14 @@ async function handleValue(env, deps, value) {
     // dedupe (Meta may deliver the same message twice)
     try { await D.post("wa_messages?on_conflict=wa_id", { shop_id: shop, phone, dir: "in", who: "customer", body: text.slice(0, 4000), wa_id: m.id || null }, "return=minimal"); }
     catch (e) { if (e.status === 409) continue; throw e; }
+    // 📣 ad evidence for the Meta ads report: Meta's referral (click-to-WhatsApp ad or post) and/or an ad code typed in
+    // the message (#AD-XXXX). Saved even when the assistant is switched off; never blocks the reply if it fails.
+    const ref = m.referral && typeof m.referral === "object" ? m.referral : null, adCode = (String(text).match(AD_CODE) || [])[1];
+    if (ref || adCode) {
+      const cut = (v, n) => (v === undefined || v === null || v === "" ? null : String(v).slice(0, n));
+      await D.post("wa_referrals", { shop_id: shop, phone, wa_id: m.id || null, source_type: ref ? cut(ref.source_type, 20) : null, source_id: ref ? cut(ref.source_id, 64) : null, source_url: ref ? cut(ref.source_url, 500) : null, ctwa_clid: ref ? cut(ref.ctwa_clid, 500) : null, headline: ref ? cut(ref.headline, 300) : null, ad_code: adCode ? adCode.toUpperCase() : null }, "return=minimal")
+        .catch((e) => console.error("referral", e && e.message));
+    }
     const custs = await records(D, shop, "customers", `&data->>phone=eq.${phone}&limit=1`);
     const cust = custs[0] || null;
     const ex = (await D.get(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}&limit=1`))[0];
