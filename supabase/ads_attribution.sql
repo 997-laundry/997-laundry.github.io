@@ -153,3 +153,16 @@ do $$ begin
 end $$;
 grant usage on schema reporting to ads_reader;
 grant execute on function reporting.ads_sales(date, date, text, int, uuid) to ads_reader;
+
+-- ready-made view for connectors that read a table, not a function (e.g. Windsor.ai PostgreSQL):
+-- the last 30 full days in Bahrain time, ending yesterday — the same window as Meta's "last 30 days".
+create or replace view reporting.ads_sales_last_30d as
+  select ((now() at time zone 'Asia/Bahrain')::date - 30) as period_from,
+         ((now() at time zone 'Asia/Bahrain')::date - 1) as period_to, s.*
+  from reporting.ads_sales(((now() at time zone 'Asia/Bahrain')::date - 30), ((now() at time zone 'Asia/Bahrain')::date - 1)) s;
+revoke all on reporting.ads_sales_last_30d from public, anon, authenticated;
+grant select on reporting.ads_sales_last_30d to ads_reader;
+-- if a login is ever given to ads_reader: few connections, short queries, read-only
+alter role ads_reader connection limit 3;
+alter role ads_reader set statement_timeout = '30s';
+alter role ads_reader set default_transaction_read_only = on;

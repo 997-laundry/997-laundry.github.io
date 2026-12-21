@@ -68,3 +68,21 @@ do $$ begin
   raise notice 'FAIL the public cannot read ad referrals';
 exception when others then raise notice 'PASS the public cannot read ad referrals (refused: %)', sqlerrm;
 end $$;
+do $$ begin
+  set local role ads_reader;
+  perform * from reporting.ads_sales_last_30d;
+  raise notice 'PASS report reader can read the last-30-days view';
+exception when others then raise notice 'FAIL report reader can read the last-30-days view (%)', sqlerrm;
+end $$;
+do $$ begin
+  set local role ads_reader;
+  perform * from public.records limit 1;
+  raise notice 'FAIL report reader cannot read business records';
+exception when others then raise notice 'PASS report reader cannot read business records (refused: %)', sqlerrm;
+end $$;
+do $$ begin
+  set local role authenticated;
+  perform * from reporting.ads_sales_last_30d;
+  raise notice 'FAIL signed-in app users cannot read the 30-day view';
+exception when others then raise notice 'PASS signed-in app users cannot read the 30-day view (refused: %)', sqlerrm;
+end $$;
