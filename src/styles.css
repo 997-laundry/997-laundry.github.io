@@ -845,3 +845,7 @@ body.auth-locked .top-logout{display:none!important}
 .pos-tile-add{border:2px dashed var(--blue,#2f8eb8);background:#f4f9fd;box-shadow:none}
 .pos-tile-add .pos-tile-icon{font-size:34px;font-weight:800;color:var(--blue,#2f8eb8);line-height:40px}
 .pos-tile-add .pos-tile-price{color:var(--muted,#6b7c8f)}
+
+/* 📱 QR دخول التطبيق */
+.app-qr-box { display: flex; justify-content: center; margin: 14px auto 8px; padding: 14px; background: #fff; border-radius: 18px; box-shadow: 0 6px 24px rgba(15, 42, 68, 0.12); width: fit-content; }
+.app-qr-box svg { display: block; width: min(260px, 70vw); height: auto; }

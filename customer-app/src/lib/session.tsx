@@ -12,17 +12,22 @@ try { I18nManager.allowRTL(false); I18nManager.forceRTL(false); } catch { /* web
 interface S {
   ready: boolean; token: string | null; lang: Lang; rtl: boolean; t: (k: TKey) => string;
   catalog: Catalog | null; home: Home | null; homeError: string; loadingHome: boolean;
-  linkErr: string; // a one-tap WhatsApp link that could not sign in: "used" | "expired" | "error" | ""
+  linkErr: string; // a one-tap link that could not sign in: "used" | "expired" | "key" | "error" | ""
   setLang: (l: Lang) => void; signIn: (token: string) => Promise<void>; signOut: () => Promise<void>;
   refreshHome: () => Promise<void>; refreshCatalog: () => Promise<void>;
 }
 const Ctx = createContext<S | null>(null);
 
-// the one-tap link the WhatsApp assistant sends: https://997-laundry.github.io/app/?t=… (or laundry997://?t=… in the app)
-const linkToken = (url: string | null) => { const m = /[?&]t=([\w-]+\.[\w-]+)/.exec(String(url || "")); return m ? m[1] : ""; };
+// one-tap links: ?t=… (signed, sent by the WhatsApp assistant) and ?k=… (the customer's own link, at the bottom of the
+// shop's WhatsApp messages and in the shop's QR code) — https://997-laundry.github.io/app/?k=… or laundry997://?k=…
+type Link = { kind: "t" | "k"; v: string } | null;
+const linkOf = (url: string | null): Link => {
+  const s = String(url || ""), t = /[?&]t=([\w-]+\.[\w-]+)/.exec(s), k = /[?&]k=([A-Za-z0-9_-]{16,64})(?:[&#]|$)/.exec(s);
+  return t ? { kind: "t", v: t[1] } : k ? { kind: "k", v: k[1] } : null;
+};
 function dropLinkFromAddressBar() {
   if (Platform.OS !== "web") return;
-  try { const u = new URL(window.location.href); u.searchParams.delete("t"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); } catch { /* ignore */ }
+  try { const u = new URL(window.location.href); u.searchParams.delete("t"); u.searchParams.delete("k"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); } catch { /* ignore */ }
 }
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
@@ -36,12 +41,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [linkErr, setLinkErr] = useState("");
 
   // opens a one-tap link: signs in with it (replacing any older session on this device)
-  const openLink = useCallback(async (t: string) => {
+  const openLink = useCallback(async (l: NonNullable<Link>) => {
     dropLinkFromAddressBar();
     try {
-      const r = await api<{ ok: boolean; token?: string }>("link_login", { t });
+      const r = await api<{ ok: boolean; token?: string }>(l.kind === "k" ? "key_login" : "link_login", l.kind === "k" ? { k: l.v } : { t: l.v });
       if (r.ok && r.token) { await setItem("l997c_token", r.token); await removeItem("l997c_pending"); setLinkErr(""); setToken(r.token); return true; }
-    } catch (e) { setLinkErr(e instanceof ApiError && e.status === 410 ? (e.message === "used" ? "used" : "expired") : "error"); }
+    } catch (e) {
+      const gone = e instanceof ApiError && (e.status === 410 || e.status === 400);
+      setLinkErr(!gone ? "error" : l.kind === "k" ? "key" : (e as ApiError).message === "used" ? "used" : "expired");
+    }
     return false;
   }, []);
 
@@ -50,11 +58,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const [t, l, cached, url] = await Promise.all([getItem("l997c_token"), getItem("l997c_lang"), getItem("l997c_catalog"), Linking.getInitialURL().catch(() => null)]);
       if (l === "en" || l === "ar") setLangState(l);
       if (cached) { try { setCatalog(JSON.parse(cached)); } catch { /* ignore */ } }
-      const lt = linkToken(url ?? null);
-      if (!(lt && (await openLink(lt)))) setToken(t ?? null);
+      const lt = linkOf(url ?? null);
+      if (!(lt && (await openLink(lt)))) setToken(t ?? null); // a stale link never signs out a working session
       setReady(true);
     })();
-    const sub = Linking.addEventListener("url", ({ url }) => { const lt = linkToken(url); if (lt) openLink(lt); });
+    const sub = Linking.addEventListener("url", ({ url }) => { const lt = linkOf(url); if (lt) openLink(lt); });
     return () => sub.remove();
   }, [openLink]);
 

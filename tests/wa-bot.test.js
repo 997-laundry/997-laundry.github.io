@@ -37,6 +37,8 @@ function world(opts = {}) {
     const cur = k.startsWith("data->>") ? (row.data || {})[k.slice(7)] : row[k];
     if (op === "eq") return String(cur) === val;
     if (op === "neq") return String(cur) !== val;
+    if (op === "gte") return String(cur) >= val;
+    if (op === "ilike") { const re = new RegExp("^" + val.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$", "is"); return re.test(String(cur || "")); }
     return true;
   });
   const res = (body, status = 200) => new Response(body === undefined ? "" : JSON.stringify(body), { status });
@@ -84,6 +86,7 @@ function fakeAI(script) {
     return typeof step === "function" ? step(p) : step;
   } } } };
 }
+const noApp = (b) => String(b).replace(/\n\n📱[^\n]*\nhttps:\/\/997-laundry\.github\.io\/app\/\?[kt]=\S+$/, ""); // reply without the app line
 const text = (t) => ({ stop_reason: "end_turn", content: [{ type: "text", text: t }] });
 const tool = (name, input, id = "t1") => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id, name, input }] });
 
@@ -269,7 +272,7 @@ test("the request has no system-role message; the turn context rides in the last
   const last = msgs[msgs.length - 1];
   assert.equal(last.role, "user");
   assert.match(last.content[0].text, /سياق من النظام/); assert.equal(last.content[1].text, "هلا");
-  assert.equal(w.sent[0].text.body, "هلا 👋");
+  assert.equal(noApp(w.sent[0].text.body), "هلا 👋");
 });
 
 test("a 400 from the API is retried once without the fallback beta", async () => {
@@ -277,7 +280,7 @@ test("a 400 from the API is retried once without the fallback beta", async () =>
   const ai = { beta: { messages: { create: async (p) => { calls.push(p); if (p.betas) throw Object.assign(new Error("bad beta"), { status: 400 }); return text("تمام"); } } } };
   await handle(hook(inbound("97333111111", "هلا")), ENV, { fetch: w.f, ai });
   assert.equal(calls.length, 2); assert.ok(!calls[1].betas && !calls[1].fallbacks);
-  assert.equal(w.sent[0].text.body, "تمام");
+  assert.equal(noApp(w.sent[0].text.body), "تمام");
 });
 
 test("keys pasted with invisible characters (RLM, NBSP, zero-width, newline) are cleaned", async () => {
@@ -313,7 +316,7 @@ test("two quick messages: only the newest one is answered (no duplicate replies)
   await new Promise((r) => setTimeout(r, 10));
   await handle(hook(inbound("97333111111", "كم سعر الثوب")), ENV, { fetch: w.f, ai });
   release(); await first;
-  assert.deepEqual(w.sent.map((x) => x.text.body), ["reply 2"]);
+  assert.deepEqual(w.sent.map((x) => noApp(x.text.body)), ["reply 2"]);
 });
 
 test("delivery of a ready order is filed for staff (not confirmed) and the chat is flagged", async () => {
@@ -539,4 +542,39 @@ test("a failure saving the referral never stops the reply", async () => {
   const f = (url, opt) => (url.includes("/wa_referrals") ? Promise.resolve(new Response("{}", { status: 404 })) : w.f(url, opt));
   await handle(hook(inbound("97333111111", "هلا", { referral: { source_type: "ad", source_id: "1" } })), ENV, { fetch: f, ai });
   assert.equal(w.sent.length, 1);
+});
+
+// ---------- 📱 the customer app line under the assistant's replies ----------
+test("app line: a known customer gets their personal app link under the reply — once per 12 h, not on every message", async () => {
+  const handle = await load(), w = world();
+  w.recs.find((r) => r.record_id === "c1").data.appKey = "Kx9_aBcDeFgHiJkLmNoPqR";
+  w.recs.find((r) => r.record_id === "c1").data.appKeyAt = new Date().toISOString();
+  const ai = fakeAI([text("هلا علي 👋 طلبك جاهز"), text("العفو 🌷")]);
+  await handle(hook(inbound("97333111111", "طلبي جاهز؟")), ENV, { fetch: w.f, ai });
+  await handle(hook(inbound("97333111111", "شكرا")), ENV, { fetch: w.f, ai });
+  assert.match(w.sent[0].text.body, /^هلا علي 👋 طلبك جاهز\n\n📱 تابع طلباتك ونقاطك وباقتك من تطبيقنا.*\nhttps:\/\/997-laundry\.github\.io\/app\/\?k=Kx9_aBcDeFgHiJkLmNoPqR$/s);
+  assert.equal(w.sent[1].text.body, "العفو 🌷", "no second app line within 12 hours");
+  assert.ok(w.msgs.some((m) => m.dir === "out" && /\/app\/\?k=/.test(m.body)), "saved with the line (staff see what the customer got)");
+});
+
+test("app line: without a personal key the customer gets a signed one-tap link (7 days); English replies get English", async () => {
+  const handle = await load(), w = world();
+  await handle(hook(inbound("97333111111", "is my order ready?")), ENV, { fetch: w.f, ai: fakeAI([text("Yes, order #00007 is ready 👔")]) });
+  const b = w.sent[0].text.body;
+  assert.match(b, /\n\n📱 Track your orders, points & package in our app.*\nhttps:\/\/997-laundry\.github\.io\/app\/\?t=[\w-]+\.[\w-]+$/s);
+  const body = JSON.parse(Buffer.from(b.match(/\?t=([\w-]+)\./)[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString());
+  assert.equal(body.p, "97333111111");
+  assert.ok(body.exp - Date.now() > 6.9 * 86400e3 && body.exp - Date.now() <= 7 * 86400e3, "valid 7 days");
+});
+
+test("app line: not for unknown numbers, not when the reply already has the app link, not on a hand-off", async () => {
+  const handle = await load(), w = world();
+  await handle(hook(inbound("97333999999", "كم سعر الثوب؟")), ENV, { fetch: w.f, ai: fakeAI([text("غسيل وكوي الثوب 0.500 د.ب")]) });
+  assert.equal(w.sent[0].text.body, "غسيل وكوي الثوب 0.500 د.ب");
+  const w2 = world();
+  await handle(hook(inbound("97333111111", "وين التطبيق")), ENV, { fetch: w2.f, ai: fakeAI([text("التطبيق: https://997-laundry.github.io/app/")]) });
+  assert.equal(w2.sent[0].text.body, "التطبيق: https://997-laundry.github.io/app/");
+  const w3 = world();
+  await handle(hook(inbound("97333111111", "ابي موظف")), ENV, { fetch: w3.f, ai: fakeAI([tool("request_human", { reason: "يبي موظف" }), text("حولتك للموظف 🙏")]) });
+  assert.ok(!/\/app\//.test(w3.sent[0].text.body));
 });

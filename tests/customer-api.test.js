@@ -93,8 +93,11 @@ test("home: only my orders, my package, my debt; receipts linked; other customer
   const r = (await call(handle, w, { action: "home", token })).body;
   assert.equal(r.customer.name, "Ali"); assert.equal(r.debt, 1.2);
   assert.deepEqual(r.active.map((o) => o.number), ["00007"]);
-  assert.equal(r.active[0].owed, 1); assert.equal(r.active[0].receipt, "https://997-laundry.github.io/r.html?t=TOK");
-  assert.equal(r.packages[0].left, 48);
+  // o1 is ready and fully settled on confirmation (not on account) → nothing to pay on it, exactly like the customer file
+  assert.equal(r.active[0].owed, 0); assert.equal(r.active[0].payState, "paid"); assert.equal(r.active[0].receipt, "https://997-laundry.github.io/r.html?t=TOK");
+  assert.equal(r.owedTotal, 1.2, "owed now = the customer's debt (the system's total owed)");
+  // the package's stored count says 48, but the orders used 2 → 48 (consistent); counted from the orders like the system
+  assert.equal(r.packages[0].left, 48); assert.equal(r.packages[0].used, 2); assert.deepEqual(r.packages[0].uses.map((u) => u.number), ["00007"]);
   const other = await call(handle, w, { action: "order", token, id: "o2" });
   assert.equal(other.status, 404, "another customer's order is not readable");
   const mine = (await call(handle, w, { action: "order", token, id: "o1" })).body.order;
@@ -168,7 +171,7 @@ test("one-tap link from WhatsApp: signs in that phone's customer, works once, ex
   assert.equal((await call(handle, w, { action: "link_login", t: magicLink("97333111111", { secret: "guess" }) })).status, 400, "forged");
   const [b, sig] = t.split("."), other = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(b, "base64").toString()), p: "97333222222" })).toString("base64url");
   assert.equal((await call(handle, w, { action: "link_login", t: `${other}.${sig}` })).status, 400, "changing the phone breaks the signature");
-  assert.equal((await call(handle, w, { action: "link_login", t: magicLink("97333111111", { exp: Date.now() + 365 * 86400e3 }) })).status, 400, "a link can't be made to live longer than 30 min");
+  assert.equal((await call(handle, w, { action: "link_login", t: magicLink("97333111111", { exp: Date.now() + 365 * 86400e3 }) })).status, 400, "a link can't be made to live longer than 7 days");
   const fresh = await call(handle, w, { action: "link_login", t: magicLink("97333999999") });
   assert.equal(fresh.body.ok, true); assert.ok(w.recs.some((r) => r.collection === "customers" && r.data.phone === "97333999999"), "a new number becomes a customer");
 });
@@ -212,4 +215,87 @@ test("🎉 catalog: live and soon offers for the app, the package shows its offe
   const r = await call(handle, w, { action: "catalog" });
   assert.deepEqual(r.body.offers.map((o) => [o.title, o.live]), [["عرض العيد الوطني", true], ["قريب", false]]);
   for (const p of r.body.packages) { assert.equal(p.offer.title, "عرض العيد الوطني"); assert.equal(p.offer.bonusPieces, 16); assert.equal(p.offer.price, p.price); }
+});
+
+// ---- the app's money = the system's money (src/finance.js customerSummary / packageUsage / customerStats) ----
+const FIN = require("../src/finance.js");
+test("money: every figure the app shows equals the system's customer file (debt, due now, in progress, per order)", async () => {
+  const handle = await load(), w = world();
+  const add = (o) => w.recs.push({ shop_id: SHOP, deleted: false, collection: "orders", record_id: o.id, data: o });
+  // ready, to pay on pickup
+  add({ id: "o3", number: "00009", customerId: "c1", status: "ready", paymentConfirmed: false, items: [{ clothingId: "shirt", serviceId: "washiron", qty: 3, total: 1.2 }], payment: { total: 1.2, paid: 0 }, createdAt: "2026-11-05T10:00:00Z" });
+  // still being cleaned, not paid
+  add({ id: "o4", number: "00010", customerId: "c1", status: "received", items: [{ clothingId: "thob_cotton", serviceId: "washiron", qty: 4, total: 2 }], payment: { total: 2, paid: 0 }, createdAt: "2026-11-06T10:00:00Z" });
+  // delivered on account (pay later): 1.2 of debt, part paid by a targeted payment
+  add({ id: "o5", number: "00011", customerId: "c1", status: "delivered", paymentConfirmed: true, debtRecorded: true, items: [{ clothingId: "thob_cotton", serviceId: "washiron", qty: 4, total: 2 }], payment: { total: 2, paid: 0, outstanding: 2, method: "unpaid" }, paidAt: "2026-11-03T10:00:00Z", createdAt: "2026-11-03T09:00:00Z" });
+  w.recs.push({ shop_id: SHOP, deleted: false, collection: "ledger", record_id: "t9", data: { id: "t9", customerId: "c1", type: "payment", amount: 0.8, settles: true, orderId: "o5", method: "cash", at: "2026-11-04T10:00:00Z" } });
+  const { token } = await signIn(handle, w, "97333111111");
+  const h = (await call(handle, w, { action: "home", token })).body;
+  const cust = w.recs.find((r) => r.record_id === "c1").data, orders = w.recs.filter((r) => r.collection === "orders").map((r) => r.data), ledger = w.recs.filter((r) => r.collection === "ledger").map((r) => r.data);
+  const sys = FIN.customerSummary(cust, orders, ledger);
+  assert.deepEqual([h.debt, h.dueNow, h.inProgress, h.owedTotal, h.credit], [sys.debt, sys.dueNow, sys.inProgress, sys.totalOwed, sys.prepaid]);
+  assert.deepEqual([h.debt, h.dueNow, h.inProgress, h.owedTotal], [1.2, 1.2, 2, 2.4]);
+  const all = (await call(handle, w, { action: "orders", token })).body.orders;
+  for (const row of sys.rows.filter((r) => r.state !== "cancelled")) {
+    const o = all.find((x) => x.id === row.order.id);
+    assert.equal(o.owed, row.remaining, `order ${row.order.number}: same amount left as the customer file`); assert.equal(o.payState, row.state);
+  }
+  assert.equal(all.find((o) => o.number === "00011").owed, 1.2, "debt sits on the on-account order");
+  assert.equal(all.find((o) => o.number === "00010").payState, "in_progress");
+  const one = (await call(handle, w, { action: "order", token, id: "o3" })).body.order;
+  assert.equal(one.owed, 1.2); assert.equal(one.payState, "due_now");
+});
+
+test("loyalty card = the system's loyalty page (FIN.customerStats), with the tier ladder and points to the next reward", async () => {
+  const handle = await load(), w = world();
+  w.recs.find((r) => r.record_id === "o1").data.status = "delivered";
+  w.recs.push({ shop_id: SHOP, deleted: false, collection: "ledger", record_id: "t1", data: { id: "t1", customerId: "c1", type: "package_purchase", amount: 0, price: 16.9, packageId: "cp1", at: new Date().toISOString() } });
+  const { token } = await signIn(handle, w, "97333111111");
+  const l = (await call(handle, w, { action: "home", token })).body.loyalty;
+  const st = FIN.customerStats([w.recs.find((r) => r.record_id === "c1").data], w.recs.filter((r) => r.collection === "orders").map((r) => r.data), w.recs.filter((r) => r.collection === "ledger").map((r) => r.data), w.recs.filter((r) => r.collection === "customer_packages").map((r) => r.data), w.recs[0].data, FIN.todayStr()).c1;
+  assert.deepEqual([l.points, l.value, l.tier, l.commitment, l.spent90], [st.points, st.pointsValue, st.tier, st.commitment, st.spent90]);
+  assert.equal(l.toNextReward, l.redeemPoints - l.points);
+  assert.deepEqual(l.tiers.map((t) => t.id), ["bronze", "silver", "gold", "platinum"]);
+});
+
+test("personal app link (?k=) from the system's WhatsApp messages / shop QR: signs in that customer; reset or old keys stop working", async () => {
+  const handle = await load(), w = world();
+  const c1 = w.recs.find((r) => r.record_id === "c1").data;
+  c1.appKey = "Kx9_aBcDeFgHiJkLmNoPqR"; c1.appKeyAt = new Date().toISOString();
+  const ok = await call(handle, w, { action: "key_login", k: c1.appKey });
+  assert.equal(ok.status, 200); assert.equal(ok.body.customer.id, "c1");
+  assert.equal((await call(handle, w, { action: "home", token: ok.body.token })).body.customer.name, "Ali");
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /برابطه الشخصي/.test(m.body)), "staff see it on the chat");
+  assert.equal((await call(handle, w, { action: "key_login", k: c1.appKey })).status, 200, "the same link works again (it is the customer's own)");
+  assert.equal((await call(handle, w, { action: "key_login", k: "Kx9_aBcDeFgHiJkLmNoPqZ" })).status, 410, "a wrong / reset key");
+  assert.equal((await call(handle, w, { action: "key_login", k: "short" })).status, 400);
+  assert.equal((await call(handle, w, { action: "key_login", k: "a*b" })).status, 400);
+  c1.appKeyAt = new Date(Date.now() - 121 * 86400e3).toISOString();
+  assert.equal((await call(handle, w, { action: "key_login", k: c1.appKey })).status, 410, "older than 120 days");
+});
+
+test("WhatsApp footer links (7 days) still work after 30 minutes, once", async () => {
+  const handle = await load(), w = world();
+  const t = magicLink("97333111111", { exp: Date.now() + 7 * 86400e3 });
+  assert.equal((await call(handle, w, { action: "link_login", t })).status, 200);
+  assert.equal((await call(handle, w, { action: "link_login", t })).status, 410);
+});
+
+test("⚡ urgent: pickup and delivery requests marked urgent for today (staff see it), catalog says hours & price", async () => {
+  const handle = await load(), w = world();
+  const { token } = await signIn(handle, w, "97333111111");
+  const cat = (await call(handle, w, { action: "catalog" })).body;
+  assert.equal(cat.urgent.on, true); assert.ok(cat.urgent.hours > 0); assert.equal(typeof cat.urgent.percent, "number");
+  const tomorrow = new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10);
+  const r = (await call(handle, w, { action: "book_pickup", token, address: "مجمع 901", slot: "noon", date: tomorrow, urgent: true })).body;
+  assert.equal(r.ok, true); assert.equal(r.request.urgent, true);
+  const req = w.recs.find((x) => x.collection === "suspended_orders" && x.data.kind === "pickup").data;
+  assert.equal(req.urgent, true); assert.match(req.notes, /⚡ مستعجل/);
+  assert.notEqual(req.date, tomorrow, "urgent = today, at the earliest time");
+  const d = (await call(handle, w, { action: "request_delivery", token, orderId: "o1", address: "مجمع 901", urgent: true })).body;
+  assert.equal(d.ok, true);
+  const dr = w.recs.find((x) => x.collection === "suspended_orders" && x.data.kind === "dropreq").data;
+  assert.equal(dr.urgent, true); assert.match(dr.notes, /توصيل مستعجل/);
+  const h = (await call(handle, w, { action: "home", token })).body;
+  assert.ok(h.requests.every((x) => x.urgent === true));
 });

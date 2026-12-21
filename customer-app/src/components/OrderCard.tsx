@@ -53,8 +53,10 @@ export function BillLines({ o }: { o: Order }) {
       {disc > 0 ? line(`🏷 ${t("discountVal")}`, `−${money(disc, lang)}`, C.green) : null}
       {line(disc > 0 ? t("finalTotal") : t("total"), money(o.total, lang), undefined, true)}
       {o.owed > 0 && (o.paidSoFar || 0) > 0 ? line(t("paidSoFar"), money(o.paidSoFar || 0, lang), C.green) : null}
-      {o.owed > 0 ? line(`💳 ${t("dueNow")}`, money(o.owed, lang), C.red, true)
-        : <Row style={{ justifyContent: "flex-end", marginTop: 4 }}>{o.payLater ? <T size={13} color={C.orange}>{t("payLater")}</T> : <T size={13} color={C.green} w="b">{t("paid")}</T>}</Row>}
+      {o.owed > 0 ? (o.payState === "in_progress" ? line(`⏳ ${t("payOnPickup")}`, money(o.owed, lang), C.orange, true)
+        : o.payState === "debt" || o.payState === "partial" ? line(`📒 ${t("onAccount")}`, money(o.owed, lang), C.red, true)
+        : line(`💳 ${t("dueNow")}`, money(o.owed, lang), C.red, true))
+        : <Row style={{ justifyContent: "flex-end", marginTop: 4 }}>{o.payLater && o.payState !== "paid" ? <T size={13} color={C.orange}>{t("payLater")}</T> : <T size={13} color={C.green} w="b">{t("paid")}</T>}</Row>}
     </View>
   );
 }

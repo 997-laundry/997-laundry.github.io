@@ -17,7 +17,8 @@ const server = http.createServer((req, res) => {
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
 const ORDERS = [
   { id: "o1", number: "00055", status: "received", createdAt: new Date().toISOString(), readyAt: "", deliveredAt: "", urgent: false, pieces: 25, total: 0, owed: 0, paid: true, payLater: false, fromPackage: true, delivery: { pickup: true, drop: true, address: "الرفاع — مجمع 921", date: "", slot: "", status: "pending" }, receipt: "" },
-  { id: "o2", number: "00048", status: "ready", createdAt: new Date().toISOString(), readyAt: "", deliveredAt: "", urgent: true, pieces: 6, total: 2.4, discount: 0.6, before: 3, paidSoFar: 0, owed: 2.4, paid: false, payLater: false, fromPackage: false, delivery: null, receipt: "https://997-laundry.github.io/r.html?t=x" },
+  { id: "o2", number: "00048", status: "ready", createdAt: new Date().toISOString(), readyAt: "", deliveredAt: "", urgent: true, pieces: 6, total: 2.4, discount: 0.6, before: 3, paidSoFar: 0, owed: 2.4, payState: "due_now", paid: false, payLater: false, fromPackage: false, delivery: null, receipt: "https://997-laundry.github.io/r.html?t=x" },
+  { id: "o4", number: "00056", status: "received", createdAt: new Date().toISOString(), readyAt: "", deliveredAt: "", urgent: false, pieces: 4, total: 1.6, owed: 1.6, payState: "in_progress", paid: false, payLater: false, fromPackage: false, delivery: null, receipt: "" },
   { id: "o3", number: "00031", status: "delivered", createdAt: "2026-11-01T10:00:00Z", readyAt: "", deliveredAt: "2026-11-03T10:00:00Z", urgent: false, pieces: 10, total: 5, owed: 0, paid: true, payLater: false, fromPackage: false, delivery: null, receipt: "" },
 ];
 const calls = [];
@@ -33,11 +34,14 @@ function reply(body) {
       delivery: { on: true, fee: 0.5, pkgFree: 4, pkgFee: 0.5, freeOver: 0, slots: ["morning", "noon", "evening", "night"] }, urgent: { hours: 6, normalHours: 24 } };
     case "login_start": return { code: "997-482913", nonce: "n", expiresAt: Date.now() + 600000, shopNumber: "97339599902", text: "رمز", link: "https://wa.me/97339599902?text=x" };
     case "login_check": return calls.filter((c) => c.action === "login_check").length >= 2 ? { ok: true, token: "tok", customer: { id: "c1", name: "أم أحمد", phone: "97339692392" } } : { ok: false, waiting: true };
-    case "home": return { customer: { id: "c1", name: "أم أحمد", phone: "97339692392", area: "الرفاع", address: "منزل 1043 طريق 2120 مجمع 921" }, balance: -2.4, debt: 2.4, credit: 0,
-      active: ORDERS.slice(0, 2), recent: ORDERS.slice(2), owedTotal: 2.4,
-      packages: [{ id: "cp1", name: "غسيل وكوي 50 قطعة", service: "washiron", total: 50, left: 25, expiresAt: "2027-01-20", expired: false, trips: 4, tripsPeriod: "total", purchasedAt: "" }],
-      requests: [], renew: body.token === "tok" ? "tok-renewed" : undefined, loyalty: { cardNo: "997-692392", points: 1240, value: 2, tier: "gold", tierAr: "ذهبي", tierEn: "Gold", commitment: 92, spent90: 70, next: { ar: "بلاتيني", en: "Platinum", need: 50 }, redeemPoints: 500, redeemValue: 1, perBD: 10 } };
+    case "home": return { customer: { id: "c1", name: "أم أحمد", phone: "97339692392", area: "الرفاع", address: "منزل 1043 طريق 2120 مجمع 921", since: "2025-03-10T10:00:00Z" }, balance: -1, debt: 1, credit: 0,
+      active: [ORDERS[0], ORDERS[1], ORDERS[3]], recent: [ORDERS[2]], owedTotal: 3.4, dueNow: 2.4, inProgress: 1.6,
+      stats: { orders: 14, spent: 96.5, paid: 93.1, open: 2, ready: 1, delivered: 11, pieces: 212 },
+      packages: [{ id: "cp1", name: "غسيل وكوي 50 قطعة", service: "washiron", total: 50, left: 25, used: 25, uses: [{ number: "00055", at: new Date().toISOString(), qty: 25 }], expiresAt: "2027-01-20", expired: false, trips: 4, tripsPeriod: "total", purchasedAt: "" }],
+      requests: [], renew: body.token === "tok" ? "tok-renewed" : undefined, loyalty: { cardNo: "997-692392", points: 1240, value: 2, tier: "gold", tierAr: "ذهبي", tierEn: "Gold", commitment: 92, spent90: 70, next: { ar: "بلاتيني", en: "Platinum", need: 50 }, redeemPoints: 500, redeemValue: 1, perBD: 10,
+        earned: 1500, redeemed: 260, toNextReward: 0, tierDiscount: 15, tiers: [{ id: "bronze", ar: "برونزي", en: "Bronze", min: 0, discount: 5 }, { id: "silver", ar: "فضي", en: "Silver", min: 20, discount: 10 }, { id: "gold", ar: "ذهبي", en: "Gold", min: 60, discount: 15 }, { id: "platinum", ar: "بلاتيني", en: "Platinum", min: 120, discount: 20 }] } };
     case "link_login": return body.t === "good.sig" ? { ok: true, token: "tokL", customer: { id: "c1", name: "أم أحمد", phone: "97339692392" } } : { __status: 410, error: "used" };
+    case "key_login": return body.k === "MyOwnKey_0123456789ab" ? { ok: true, token: "tokK", customer: { id: "c1", name: "أم أحمد", phone: "97339692392" } } : { __status: 410, error: "expired" };
     case "orders": return { orders: ORDERS };
     case "order": return { order: { ...ORDERS.find((o) => o.id === body.id), items: [{ ar: "ثوب", en: "Thobe", serviceAr: "غسيل وكي", serviceEn: "Wash & Iron", qty: 4, total: 2, fromPackage: false, value: 2, urgent: true }, { ar: "غترة", en: "Ghutra", serviceAr: "كي", serviceEn: "Iron", qty: 2, total: 0, fromPackage: true, value: 0.6, urgent: false }], extras: [], subtotal: 2.4, discount: 0, urgentFee: 0, packageValue: 0.6, history: [{ status: "received", at: new Date().toISOString() }] } };
     case "book_pickup": case "request_delivery": case "feedback": return { ok: true };
@@ -77,6 +81,16 @@ function reply(body) {
   check("home shows the debt banner, active orders and the package", /عليك مبلغ متبقي/.test(await text()) && /#00055/.test(await text()) && /25/.test(await text()) && /قطعة متبقية/.test(await text()));
   check("home shows the shop's current offer", /🎉 عرض العيد الوطني/.test(await text()) && /\+16 قطعة مجاناً/.test(await text()));
   check("💳 loyalty card on home: tier, points, card number", /ذهبي/.test(await text()) && /1,240/.test(await text()) && /997-692392/.test(await text()));
+  check("👋 first-run welcome card explains the app", /أهلاً فيك في تطبيق مغسلة 997/.test(await text()));
+  check("money card = the shop's figures: owed now 3.400 = on account 1.000 + ready to pay 2.400; in progress 1.600 to pay on pickup",
+    /3\.400/.test(await text()) && /على الحساب/.test(await text()) && /طلبات جاهزة للدفع/.test(await text()) && /يُدفع عند الاستلام \(قيد التنظيف\)/.test(await text()) && /1\.600/.test(await text()));
+  check("an order still being cleaned shows «to pay on pickup», not «to pay now»", /⏳ يُدفع عند الاستلام/.test(await text()));
+  check("a reward is ready → the card says so", /عندك مكافأة جاهزة/.test(await text()));
+  await tap("تمام 👍"); await page.waitForTimeout(400);
+  check("…welcome closes for good, then the add-to-home-screen hint shows (web)", !/أهلاً فيك في تطبيق/.test(await text()) && /شاشتك الرئيسية/.test(await text()));
+  await tap("لاحقاً"); await page.waitForTimeout(300);
+  await tap("سجل الاستهلاك"); await page.waitForTimeout(300);
+  check("🎟 package: used count, and tap → the orders that used it", /25 مستخدم/.test(await text()) && /−25/.test(await text()));
   await shot("2-home");
   await tap("#00048"); await page.waitForTimeout(1200);
   check("order details: items, package value, remaining, deliver-home button", /غترة/.test(await text()) && /0.600/.test(await text()) && /المطلوب دفعه/.test(await text()) && /وصّلوه لي البيت/.test(await text()));
@@ -100,6 +114,9 @@ function reply(body) {
   check("search filters the price list", /عباية/.test(await text()) && !/جاكيت/.test(await text()));
   await page.goto(base + "account"); await page.waitForTimeout(1500);
   check("account shows the full card with the redeem button", /استبدال النقاط على واتساب/.test(await text()) && /التزامك بالدفع: 92%/.test(await text()));
+  check("account: points earned / redeemed and stats (orders, pieces, spent)", /جمعت 1,500/.test(await text()) && /استبدلت 260/.test(await text()) && /212/.test(await text()) && /96\.500/.test(await text()));
+  await tap("كيف أجمع النقاط"); await page.waitForTimeout(300);
+  check("tap «how do I earn points» → rules + tier ladder with your tier marked", /كل 1 د.ب تدفعها = 10 نقطة/.test(await text()) && /كل 500 نقطة = 1.000/.test(await text()) && /بلاتيني/.test(await text()) && /مستواك الحالي/.test(await text()) && /خصم 20%/.test(await text()));
   await shot("6a-account");
   await tap("English"); await page.waitForTimeout(600);
   check("English switch works everywhere", /Account/.test(await text()) && /Sign out/.test(await text()));
@@ -119,6 +136,15 @@ function reply(body) {
   await shot("7-login-link");
   await tap("أرسل «دخول» على واتساب"); await page.waitForTimeout(500);
   check("…its button opens WhatsApp with «دخول» ready", opened.some((u) => /wa\.me\/97339599902\?text=%D8%AF%D8%AE%D9%88%D9%84/.test(u)), opened.slice(-1)[0]);
+
+  // ---- the customer's own link (?k=) from the shop's WhatsApp messages / the QR in the shop ----
+  await fresh(); await page.goto(base + "?k=MyOwnKey_0123456789ab"); await page.waitForTimeout(2000);
+  check("📱 personal link / shop QR signs the customer straight in (no code)", /هلا والله أم/.test(await text()) && calls.some((c) => c.action === "key_login" && c.k === "MyOwnKey_0123456789ab"));
+  check("…and the key is removed from the address bar", !/k=/.test(page.url()), page.url());
+  await fresh(); await page.goto(base + "?k=OldKeyOldKeyOldKey_00"); await page.waitForTimeout(2000);
+  check("a reset / old personal link lands on sign-in with a clear message", /رابطك الشخصي تغيّر/.test(await text()) && /الدخول عبر واتساب/.test(await text()));
+  await page.evaluate(() => localStorage.setItem("l997c_token", "tok")); await page.goto(base + "?k=OldKeyOldKeyOldKey_00"); await page.waitForTimeout(2000);
+  check("an old link never signs out a customer who is already in", /هلا والله أم/.test(await text()));
 
   // ---- the browser reloads the page while the customer is in WhatsApp: the pending code survives ----
   await fresh(); await page.goto(base); await page.waitForTimeout(1200);

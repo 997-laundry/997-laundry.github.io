@@ -1210,7 +1210,43 @@
   }
   const PHONE_HINT = () => (lang !== "ar" ? "Enter an 8-digit Bahrain number, or an international number starting with + and the country code (e.g. +966 5XXXXXXXX)" : "اكتب رقماً بحرينياً من 8 أرقام، أو رقماً دولياً يبدأ بـ + ورمز الدولة (مثال: ‎+966 5XXXXXXXX)");
   window.normPhone997 = normPhone; window.fmtPhone997 = fmtPhone;
+  /* 📱 رابط التطبيق الشخصي: ضغطة واحدة من رسالة واتساب أو مسح QR في المحل ← يدخل العميل حسابه مباشرة بدون كود.
+     المفتاح عشوائي (16 بايت) محفوظ في ملف العميل ويُزامَن للسحابة؛ دالة customer-api تقبله 120 يوماً، ويتجدد تلقائياً بعد 90. */
+  const APP_URL = "https://997-laundry.github.io/app/";
+  const APP_KEY_ROTATE_DAYS = 90;
+  function newAppKey() {
+    const b = new Uint8Array(16);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    return window.btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function appLinkFor(c, opts) {
+    if (!c) return APP_URL;
+    const age = c.appKeyAt ? (Date.now() - new Date(c.appKeyAt).getTime()) / 86400e3 : Infinity;
+    if (!c.appKey || !/^[A-Za-z0-9_-]{16,64}$/.test(c.appKey) || !(age < APP_KEY_ROTATE_DAYS) || (opts && opts.reset)) {
+      c.appKey = newAppKey(); c.appKeyAt = new Date().toISOString(); c.updatedAt = c.appKeyAt;
+      try { persistAll(); } catch (e) { /* يُحفظ مع أول حفظ تالٍ */ }
+    }
+    return `${APP_URL}?k=${c.appKey}`;
+  }
+  function customerByPhone(phone) {
+    const d = cleanPhone(phone); if (!d) return null;
+    return customers.find((c) => !c.deleted && c.phone && cleanPhone(c.phone) === d) || null;
+  }
+  // سطر التطبيق أسفل كل رسالة واتساب للعميل (لا يتكرر إن كان الرابط موجوداً أصلاً)
+  function appFooter(c, L) {
+    const link = appLinkFor(c), l = L || (lang === "en" || lang === "ur" ? lang : "ar");
+    return l === "en" ? `📱 Track your orders, points & package in our app — one tap and you're in:\n${link}`
+      : l === "ur" ? `📱 اپنے آرڈرز، پوائنٹس اور پیکیج ہماری ایپ میں دیکھیں — ایک ٹیپ میں داخل:\n${link}`
+      : `📱 تابع طلباتك ونقاطك وباقتك من تطبيقنا — ضغطة وحدة وتدخل حسابك:\n${link}`;
+  }
+  function withAppFooter(c, text, L) {
+    const t = String(text || "");
+    if (!c || !t.trim() || /997-laundry\.github\.io\/app\//.test(t) || settings.appFooter === false) return t;
+    return `${t.replace(/\s+$/, "")}\n\n${appFooter(c, L)}`;
+  }
+  window.appLinkFor997 = (id) => appLinkFor(customers.find((c) => c.id === id));
   function openWhatsApp(phone, text) {
+    if (text) text = withAppFooter(customerByPhone(phone), text);
     if (!validPhone(phone)) { toast(lang !== "ar" ? "This customer has no valid phone number — add it in the customer file first" : "لا يوجد رقم هاتف صحيح لهذا العميل — أضفه في ملف العميل أولاً"); return; }
     // api.whatsapp.com/send (وليس wa.me): رابط wa.me يحوّل الرموز التعبيرية إلى «�» على بعض أجهزة أندرويد
     const url = `https://api.whatsapp.com/send?phone=${cleanPhone(phone)}&text=${encodeURIComponent(text)}`;
@@ -4715,7 +4751,6 @@
   // صيغة العدد العربية الصحيحة: قطعة واحدة، قطعتان، 3–10 قطع، 11+ قطعة
   const arPcs = (k) => (k === 1 ? "قطعة واحدة" : k === 2 ? "قطعتان" : k >= 3 && k <= 10 ? `${k} قطع` : `${k} قطعة`);
   const SIGN = { ar: "فريق 997 Laundry 💙", en: "The 997 Laundry team 💙", ur: "997 Laundry ٹیم 💙" };
-  const APP_LINK = "https://997-laundry.github.io/app/"; // customer app (orders, package, home pickup)
   function waMsg(kind, d) {
     const L = lang === "en" || lang === "ur" ? lang : "ar";
     const n = d.name || "";
@@ -4729,8 +4764,8 @@
       : L === "ur" ? `\n📌 آپ کے اکاؤنٹ پر کل باقی (تمام آرڈرز): ${money(d.acct)}` : `\n📌 إجمالي المتبقي على حسابك (كل الطلبات): ${money(d.acct)}`);
     const M = {
       received: {
-        ar: () => `هلا والله ${n} 🌸\nاستلمنا ملابسك وهي الحين بين أيادٍ أمينة 🧺✨\n\n🧾 رقم الطلب: #${d.number}\n👕 عدد القطع: ${d.pieces}\n${d.covered ? "💰 قيمة الطلب: مغطاة بالكامل من الباقة 🎟" : BILL("ar")}${d.expected ? `\n⏰ موعد الجاهزية المتوقع: ${d.expected}` : ""}${d.urgent ? "\n⚡ طلبك مستعجل — بنخلصه لك بأسرع وقت" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nبنرسل لك رسالة أول ما يجهز إن شاء الله 😊\n📱 تابع طلبك وباقتك من تطبيقنا: ${APP_LINK}\n${SIGN.ar}`,
-        en: () => `Hi ${n} 🌸\nWe've received your clothes — they're in safe hands 🧺✨\n\n🧾 Order: #${d.number}\n👕 Pieces: ${d.pieces}\n${d.covered ? "💰 Order value: fully covered by your package 🎟" : BILL("en")}${d.expected ? `\n⏰ Expected ready: ${d.expected}` : ""}${d.urgent ? "\n⚡ Urgent — we'll have it ready as fast as we can" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nWe'll message you as soon as it's ready 😊\n📱 Track your order in our app: ${APP_LINK}\n${SIGN.en}`,
+        ar: () => `هلا والله ${n} 🌸\nاستلمنا ملابسك وهي الحين بين أيادٍ أمينة 🧺✨\n\n🧾 رقم الطلب: #${d.number}\n👕 عدد القطع: ${d.pieces}\n${d.covered ? "💰 قيمة الطلب: مغطاة بالكامل من الباقة 🎟" : BILL("ar")}${d.expected ? `\n⏰ موعد الجاهزية المتوقع: ${d.expected}` : ""}${d.urgent ? "\n⚡ طلبك مستعجل — بنخلصه لك بأسرع وقت" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nبنرسل لك رسالة أول ما يجهز إن شاء الله 😊\n${SIGN.ar}`,
+        en: () => `Hi ${n} 🌸\nWe've received your clothes — they're in safe hands 🧺✨\n\n🧾 Order: #${d.number}\n👕 Pieces: ${d.pieces}\n${d.covered ? "💰 Order value: fully covered by your package 🎟" : BILL("en")}${d.expected ? `\n⏰ Expected ready: ${d.expected}` : ""}${d.urgent ? "\n⚡ Urgent — we'll have it ready as fast as we can" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nWe'll message you as soon as it's ready 😊\n${SIGN.en}`,
         ur: () => `السلام علیکم ${n} 🌸\nآپ کے کپڑے ہمیں موصول ہو گئے ہیں — بالکل محفوظ ہاتھوں میں 🧺✨\n\n🧾 آرڈر نمبر: #${d.number}\n👕 قطعات: ${d.pieces}\n${d.covered ? "💰 آرڈر کی قیمت: مکمل طور پر پیکیج سے 🎟" : BILL("ur")}${d.expected ? `\n⏰ متوقع تیاری: ${d.expected}` : ""}${d.urgent ? "\n⚡ فوری آرڈر — جلد از جلد تیار کریں گے" : ""}${d.pkg ? `\n🎟 ${d.pkg}` : ""}\n\nتیار ہوتے ہی آپ کو پیغام بھیج دیں گے 😊\n${SIGN.ur}`,
       },
       ready: {
@@ -6329,6 +6364,7 @@
           ${cs.totalOwed > 0 ? `<button class="whatsapp-btn" type="button" id="cpRemind">${L.wa}</button>` : ""}
           ${cs.totalOwed > 0 && (bpCfg().number || bpCfg().iban || bpCfg().qr) ? `<button class="secondary-btn" type="button" id="cpPayInfo">💳 ${en ? "Send BenefitPay details" : "إرسال طريقة الدفع (BenefitPay)"}</button>` : ""}
           ${can("view_balances") ? `<button class="ghost-btn" type="button" id="cpStatement">${L.stmt}</button>` : ""}
+          ${c.phone ? `<button class="secondary-btn" type="button" id="cpAppQr">📱 ${en ? "App sign-in (QR)" : "دخول التطبيق (QR)"}</button>` : ""}
           ${customerDeletable(c) ? `<button class="ghost-btn danger-mini" type="button" id="cpDelete">🗑 ${en ? "Delete customer" : "حذف العميل"}</button>` : ""}
         </div>
         <div class="cp-orders">${rowsHtml || `<div class="empty-state compact">${L.none}</div>`}</div>
@@ -6343,6 +6379,7 @@
     if (q("cpRemind")) q("cpRemind").onclick = () => sendDueReminder(c);
     if (q("cpPayInfo")) q("cpPayInfo").onclick = () => sendPayInfo(c, cs.totalOwed, "");
     if (q("cpDelete")) q("cpDelete").onclick = () => deleteCustomer(c.id);
+    if (q("cpAppQr")) q("cpAppQr").onclick = () => openAppQr(c);
     if (q("cpStatement")) q("cpStatement").onclick = () => { customerProfileDialog.close(); bv.stmt = c.id; openPage("balances"); };
     if (q("cpPickup")) q("cpPickup").onclick = () => { customerProfileDialog.close(); openPickupForm(c.id); };
     document.querySelectorAll("#customerProfileContent [data-pkg-edit]").forEach((b) => (b.onclick = () => { const cp = customerPackages.find((x) => x.id === b.dataset.pkgEdit); if (cp) editCustomerPackage(cp, () => setTimeout(renderCustomerProfile, 150)); }));
@@ -6381,6 +6418,46 @@
       balTxForm({ custId: c.id, type: "credit", amount: r.remaining, orderId: r.order.id, onDone: renderCustomerProfile });
     }));
   }
+  // 📱 QR شخصي: العميل يمسحه بكاميرا جواله أمام الموظف ← يفتح التطبيق داخل حسابه مباشرة
+  function qrSvg(text, px) {
+    const m = window.toQR997 ? window.toQR997(text) : null; if (!m) return "";
+    const n = Math.round(Math.sqrt(m.length)), q = 4, size = n + q * 2;
+    let d = "";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y * n + x]) d += `M${x + q} ${y + q}h1v1h-1z`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#0f2a44"/></svg>`;
+  }
+  window.qrSvg997 = qrSvg;
+  function openAppQr(c) {
+    let dlg = document.getElementById("appQrDialog");
+    if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "appQrDialog"; dlg.className = "modal"; document.body.appendChild(dlg); }
+    const draw = () => {
+      const link = appLinkFor(c);
+      dlg.innerHTML = `<div class="quick-add-body app-qr">
+        <div class="modal-header"><div><h3>📱 ${DL("دخول التطبيق", "App sign-in")} — ${esc(c.name)}</h3><p>${DL("خلّ العميل يفتح كاميرا جواله ويوجّهها على المربع — يدخل حسابه مباشرة بدون كود", "Ask the customer to point their phone camera at the code — they're signed in straight away, no code needed")}</p></div><button class="icon-btn" type="button" id="aqClose">✕</button></div>
+        <div class="app-qr-box">${qrSvg(link, 260)}</div>
+        <p class="section-note" style="text-align:center">${DL("الرابط شخصي لهذا العميل فقط — لا تعرضه لغيره", "This link is personal to this customer — don't show it to anyone else")}</p>
+        <div class="row-actions" style="justify-content:center;flex-wrap:wrap">
+          <button class="whatsapp-btn" type="button" id="aqWa">📲 ${DL("إرسال الرابط على واتساب", "Send the link on WhatsApp")}</button>
+          <button class="secondary-btn" type="button" id="aqCopy">📋 ${DL("نسخ الرابط", "Copy link")}</button>
+          ${can("edit_customer") ? `<button class="ghost-btn" type="button" id="aqReset">🔄 ${DL("رابط جديد (يلغي القديم)", "New link (cancels the old one)")}</button>` : ""}
+        </div></div>`;
+      dlg.querySelector("#aqClose").onclick = () => dlg.close();
+      dlg.querySelector("#aqWa").onclick = () => {
+        const st = statsOf(c.id);
+        openWhatsApp(c.phone, st ? campaignText("app", c, st, {}) : withAppFooter(c, DL(`هلا ${c.name} 🌷`, `Hi ${c.name} 🌷`)));
+        logActivity(`📱 إرسال رابط التطبيق — ${c.name}`);
+      };
+      dlg.querySelector("#aqCopy").onclick = async () => { try { await navigator.clipboard.writeText(link); toast(DL("✓ نُسخ الرابط", "✓ Link copied")); } catch (e) { toast(link); } };
+      const r = dlg.querySelector("#aqReset");
+      if (r) r.onclick = () => confirmAction(DL(`إلغاء رابط ${c.name} القديم وإنشاء رابط جديد؟ (استخدمه إذا وصل الرابط لشخص آخر بالخطأ)`, `Cancel ${c.name}'s old link and create a new one? (use it if the link reached someone else by mistake)`), () => {
+        appLinkFor(c, { reset: true }); logActivity(`🔄 إعادة تعيين رابط التطبيق الشخصي — ${c.name}`); draw(); toast(DL("✓ رابط جديد — القديم ما يشتغل", "✓ New link — the old one no longer works"));
+      });
+    };
+    draw();
+    if (!dlg.open) dlg.showModal();
+    logActivity(`📱 عرض QR دخول التطبيق — ${c.name}`);
+  }
+  window.openAppQr997 = (id) => { const c = customers.find((x) => x.id === id); if (c) openAppQr(c); };
   // تحديث ملف العميل تلقائياً بعد أي دفع/تسليم/سداد يتم من فوقه
   ["orderDialog", "quickFormDialog"].forEach((id) => document.getElementById(id).addEventListener("close", () => { if (customerProfileDialog.open) setTimeout(renderCustomerProfile, 150); }));
   window.openCustomerProfile997 = openCustomerProfile;
@@ -8250,6 +8327,7 @@
     const saveReqs = () => { save("l997_suspended_orders", suspendedOrders); persistAll(); };
     const sendWa = async (phone, msg) => {
       let sent = false;
+      msg = withAppFooter(customerByPhone(phone), msg);
       if (cloudOn() && CLOUD.waBot) { const res = await CLOUD.waBot({ action: "reply", to: cleanPhone(phone), text: msg, keepBot: true }).catch(() => null); sent = !!(res && res.ok); }
       if (!sent && phone) openWhatsApp(phone, msg);
       return sent;
@@ -8475,8 +8553,14 @@
       ? `Hi ${n} 🎁\nAs one of our valued customers (${tierLabel(st)}), here's a special ${opt.pct}% off your next order just for you ✨\n🏷 Your personal code: *${opt.code}*\n⏳ Valid until ${opt.until}\n\nJust show this message or give the code when you drop off your clothes 😊\n${SIG}`
       : `هلا والله ${n} 🎁\nلأنك من عملائنا المميزين (${tierLabel(st)}) جهزنا لك خصم خاص ${opt.pct}% على طلبك الجاي ✨\n🏷 كودك الشخصي: *${opt.code}*\n⏳ صالح لين ${opt.until}\n\nبس قول الكود أو ورّنا الرسالة وقت تسليم الملابس 😊\n${SIG}`;
     if (kind === "points") return en
-      ? `Hi ${n} ⭐\nYour 997 Laundry loyalty card: ${tierLabel(st)}\n💳 Card no. ${st.cardNo}\n⭐ Balance: ${pts}\n\nEvery ${cfg.redeemPoints} points = ${money(cfg.redeemValue)} off — ask us to redeem them anytime 🎁\n${SIG}`
-      : `هلا ${n} ⭐\nبطاقة ولائك في مغسلة 997: ${tierLabel(st)}\n💳 رقم البطاقة: ${st.cardNo}\n⭐ رصيدك: ${pts}\n\nكل ${cfg.redeemPoints} نقطة = ${money(cfg.redeemValue)} خصم — اطلب استبدالها بأي وقت 🎁\n${SIG}`;
+      ? `Hi ${n} ⭐\nYour 997 Laundry loyalty card: ${tierLabel(st)}\n💳 Card no. ${st.cardNo}\n⭐ Balance: ${pts}\n\nEvery ${cfg.redeemPoints} points = ${money(cfg.redeemValue)} off — ask us to redeem them anytime 🎁\n📱 See your card & points anytime in our app:\n${appLinkFor(c)}\n${SIG}`
+      : `هلا ${n} ⭐\nبطاقة ولائك في مغسلة 997: ${tierLabel(st)}\n💳 رقم البطاقة: ${st.cardNo}\n⭐ رصيدك: ${pts}\n\nكل ${cfg.redeemPoints} نقطة = ${money(cfg.redeemValue)} خصم — اطلب استبدالها بأي وقت 🎁\n📱 شوف بطاقتك ونقاطك بأي وقت من تطبيقنا:\n${appLinkFor(c)}\n${SIG}`;
+    if (kind === "app") {
+      const link = appLinkFor(c), next = Math.max(0, cfg.redeemPoints - (st.points % cfg.redeemPoints || 0));
+      return en
+        ? `Hi ${n} 📱✨\n997 Laundry now has its own app — made for you:\n\n🧺 Follow every order live (received → ready → delivered)\n🎟 Your package: pieces left & deliveries\n💳 Your loyalty card ${tierLabel(st)} · ⭐ ${pts}\n🎁 Every ${cfg.redeemPoints} points = ${money(cfg.redeemValue)} off${st.points >= cfg.redeemPoints ? " — you can already redeem now!" : ` — only ${fmtPts(next)} more to your next reward`}\n🚚 Book home pickup or delivery in one tap\n\n👇 Your personal link — one tap and you're in, no password:\n${link}\n\n💡 Add it to your home screen so it's always with you\n${SIG}`
+        : `هلا والله ${n} 📱✨\nصار لمغسلة 997 تطبيق خاص فيك:\n\n🧺 تابع طلباتك أول بأول (استلام ← جاهز ← تسليم)\n🎟 باقتك: كم قطعة باقية وكم توصيلة\n💳 بطاقة ولائك ${tierLabel(st)} · ⭐ ${pts}\n🎁 كل ${cfg.redeemPoints} نقطة = ${money(cfg.redeemValue)} خصم${st.points >= cfg.redeemPoints ? " — تقدر تستبدل نقاطك الحين!" : ` — باقي لك ${fmtPts(next)} نقطة على الجائزة الجاية`}\n🚚 اطلب استلام أو توصيل من البيت بضغطة\n\n👇 رابطك الخاص — ضغطة وحدة وتدخل حسابك بدون كلمة سر:\n${link}\n\n💡 أضفه للشاشة الرئيسية عشان يكون دايماً عندك\n${SIG}`;
+    }
     if (kind === "winback") return en
       ? `Hi ${n} 👋\nWe've missed you at 997 Laundry! 💙\n${opt.code ? `Welcome back with ${opt.pct}% off your next order — code *${opt.code}* (until ${opt.until}) 🎁\n` : ""}We can also collect from your home — just reply here 🚚\n${SIG}`
       : `هلا والله ${n} 👋\nوحشتنا في مغسلة 997! 💙\n${opt.code ? `ترجع لنا بخصم ${opt.pct}% على طلبك الجاي — الكود *${opt.code}* (لين ${opt.until}) 🎁\n` : ""}ونقدر نستلم ملابسك من البيت بعد — بس رد علينا هنا 🚚\n${SIG}`;
@@ -8495,6 +8579,7 @@
   const KIND_META = {
     due: { ic: "💳", ar: "تذكير بالمتبقي", en: "Payment reminder" }, thanks: { ic: "💙", ar: "رسالة شكر", en: "Thank-you" },
     offer: { ic: "🎁", ar: "خصم خاص", en: "Special discount" }, points: { ic: "⭐", ar: "رصيد النقاط", en: "Points balance" },
+    app: { ic: "📱", ar: "تعريف بالتطبيق والنقاط", en: "Our app & points" },
     winback: { ic: "👋", ar: "اشتقنا لك", en: "We miss you" }, custom: { ic: "✏️", ar: "رسالة مخصصة", en: "Custom message" },
   };
   function startCampaign(kind) {
@@ -8527,7 +8612,7 @@
             const pct = v.pct === "tier" ? x.st.tierDiscount || 5 : Number(v.pct);
             opt = { pct, until, code: personalCode(x.c, pct, until, label) };
           }
-          return { ...x, text: campaignText(kind, x.c, x.st, opt), code: opt.code || "", state: "wait" };
+          return { ...x, text: withAppFooter(x.c, campaignText(kind, x.c, x.st, opt)), code: opt.code || "", state: "wait" };
         });
         if (kind === "offer" || kind === "winback") save(KEYS.settings, settings);
         logActivity(`📣 حملة «${DL(meta.ar, meta.en)}» — ${items.length} عميل${kind === "offer" || kind === "winback" ? ` — أكواد شخصية: ${items.map((x) => `${x.code} (${x.c.name})`).join("، ")}` : ""}`);

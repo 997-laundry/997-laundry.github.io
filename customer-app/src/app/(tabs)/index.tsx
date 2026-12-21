@@ -8,8 +8,10 @@ import { OrderCard } from "../../components/OrderCard";
 import { PackageCard } from "../../components/PackageCard";
 import { LoyaltyCard } from "../../components/LoyaltyCard";
 import { OfferBanner } from "../../components/OfferBanner";
+import { MoneyCard } from "../../components/MoneyCard";
+import { Welcome } from "../../components/Welcome";
 import { C } from "../../lib/theme";
-import { bhToday, dayLabel, money, slotKey } from "../../lib/i18n";
+import { bhToday, dayLabel, slotKey } from "../../lib/i18n";
 import { SHOP_WHATSAPP } from "../../lib/config";
 
 export default function HomeScreen() {
@@ -33,15 +35,9 @@ export default function HomeScreen() {
         </Row>
       </Card>
 
-      {home.debt > 0 || home.owedTotal > 0 ? (
-        <Card tone="red" style={{ marginTop: 12 }}>
-          <Row style={{ justifyContent: "space-between" }}><T w="b" color={C.red}>💳 {t("debtBanner")}</T><T w="x" size={18} color={C.red}>{money(Math.max(home.debt, home.owedTotal), lang)}</T></Row>
-        </Card>
-      ) : home.credit > 0 ? (
-        <Card tone="green" style={{ marginTop: 12 }}>
-          <Row style={{ justifyContent: "space-between" }}><T w="b" color={C.green}>💙 {t("creditBanner")}</T><T w="x" size={18} color={C.green}>{money(home.credit, lang)}</T></Row>
-        </Card>
-      ) : null}
+      <Welcome />
+
+      <MoneyCard h={home} />
 
       <OfferBanner offers={(catalog && catalog.offers) || []} />
 

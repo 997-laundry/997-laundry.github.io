@@ -17,9 +17,9 @@ function Gate() {
     const onLogin = seg[0] === "login";
     if (!token && !onLogin) router.replace("/login");
     else if (token && onLogin) router.replace("/");
-    // signed in with a one-tap link (?t=…): drop it from the address so a bookmark or a shared screenshot never carries it
+    // signed in with a one-tap link (?t=… or the personal ?k=…): drop it from the address so a bookmark or a shared screenshot never carries it
     if (token && Platform.OS === "web" && typeof window !== "undefined") {
-      const clean = () => { if (/[?&]t=/.test(window.location.search)) window.history.replaceState(window.history.state, "", window.location.pathname); };
+      const clean = () => { if (/[?&][tk]=/.test(window.location.search)) window.history.replaceState(window.history.state, "", window.location.pathname); };
       clean(); const id = setTimeout(clean, 400); return () => clearTimeout(id);
     }
   }, [ready, token, seg]);

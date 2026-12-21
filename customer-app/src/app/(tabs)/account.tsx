@@ -2,9 +2,10 @@ import React from "react";
 import { Alert, Linking, Platform, Pressable, View } from "react-native";
 import Constants from "expo-constants";
 import { useSession } from "../../lib/session";
-import { Btn, Card, Chip, Divider, Row, Screen, Section, T } from "../../components/ui";
+import { Btn, Card, Chip, Row, Screen, Section, T } from "../../components/ui";
 import { PackageCard } from "../../components/PackageCard";
 import { LoyaltyCard } from "../../components/LoyaltyCard";
+import { MoneyCard } from "../../components/MoneyCard";
 import { C } from "../../lib/theme";
 import { money } from "../../lib/i18n";
 import { SHOP_WHATSAPP, SITE_URL } from "../../lib/config";
@@ -24,12 +25,19 @@ export default function AccountScreen() {
         <T w="x" size={20}>👤 {c?.name || "—"}</T>
         <T color={C.muted} style={{ marginTop: 4 }}>{t("phone")}: <T w="b">{c?.phone ? `+${c.phone}` : "—"}</T></T>
         {c?.area || c?.address ? <T color={C.muted} size={14} style={{ marginTop: 2 }}>📍 {[c?.area, c?.address].filter(Boolean).join(" — ")}</T> : null}
-        <Divider />
-        <Row style={{ justifyContent: "space-between" }}>
-          <T w="b">{t("balance")}</T>
-          <T w="x" color={(home?.balance || 0) < 0 ? C.red : C.green}>{money(Math.abs(home?.balance || 0), lang)}{(home?.balance || 0) < 0 ? ` (${t("owed")})` : ""}</T>
-        </Row>
       </Card>
+      {home ? <MoneyCard h={home} full /> : null}
+      {home?.stats ? <>
+        <Section title={`📊 ${t("statsTitle")}`} />
+        <Row gap={10} style={{ flexWrap: "wrap" }}>
+          {[[`${home.stats.orders}`, t("statOrders"), "🧺"], [`${home.stats.pieces}`, t("statPieces"), "👕"], [money(home.stats.spent, lang), t("statSpent"), "💵"],
+            ...(c?.since ? [[new Date(c.since).toLocaleDateString(lang === "ar" ? "ar-BH" : "en-GB", { month: "short", year: "numeric" }), t("statSince"), "📅"]] : [])].map(([v, l, ic], i) => (
+            <Card key={i} style={{ flexGrow: 1, flexBasis: "45%", alignItems: "center", paddingVertical: 14 }}>
+              <T size={22} center>{ic}</T><T w="x" size={18} center color={C.navy}>{v}</T><T size={12} center color={C.muted}>{l}</T>
+            </Card>
+          ))}
+        </Row>
+      </> : null}
       {home?.loyalty ? <LoyaltyCard l={home.loyalty} /> : null}
       {home?.packages.length ? <><Section title={`🎟 ${t("myPackage")}`} />{home.packages.map((p) => <PackageCard key={p.id} p={p} />)}</> : null}
       <Section title={`🌐 ${t("language")}`} />

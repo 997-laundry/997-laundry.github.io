@@ -215,14 +215,29 @@ const AD_CODE = /#AD[-_ ]?([A-Za-z0-9]{2,12})\b/i;
 const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
 // one-tap sign-in link for the customer app, signed with customer-api's secret (customer-api "link_login" checks it, 30 min, once)
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-async function appLoginLink(env, phone) {
+async function appLoginLink(env, phone, ttlMs = 30 * 60e3) {
   const secret = env.CUSTOMER_TOKEN_SECRET || `customer-api-v1:${env.SUPABASE_SERVICE_ROLE_KEY}`;
   const n = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const body = b64u(new TextEncoder().encode(JSON.stringify({ p: phone, exp: Date.now() + 30 * 60e3, n })));
+  const body = b64u(new TextEncoder().encode(JSON.stringify({ p: phone, exp: Date.now() + Math.min(ttlMs, 7 * 86400e3), n })));
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = b64u(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("m:" + body)));
   const site = String(env.SITE_URL || "https://997-laundry.github.io/").replace(/\/?$/, "/");
   return `${site}app/?t=${body}.${sig}`;
+}
+// 📱 app line under the assistant's reply (known customers, once per 12 h so a chat isn't flooded): the customer's own
+// link from the system (?k=, made when staff message them) or else a signed one-tap link valid 7 days
+const APP_IN_TEXT = /997-laundry\.github\.io\/app\/|\/app\/\?[kt]=/;
+async function appFooterFor(env, D, shop, phone, cust, reply) {
+  if (!cust || !reply || APP_IN_TEXT.test(reply)) return "";
+  const since = new Date(Date.now() - 12 * 3600e3).toISOString();
+  const recent = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${phone}&dir=eq.out&at=gte.${since}&body=ilike.*%2Fapp%2F*&select=at&limit=1`).catch(() => [{}]);
+  if (recent.length) return "";
+  const site = String(env.SITE_URL || "https://997-laundry.github.io/").replace(/\/?$/, "/");
+  const fresh = cust.appKey && /^[A-Za-z0-9_-]{16,64}$/.test(cust.appKey) && Date.now() - new Date(cust.appKeyAt || 0).getTime() < 110 * 86400e3;
+  const link = fresh ? `${site}app/?k=${cust.appKey}` : await appLoginLink(env, phone, 7 * 86400e3);
+  const en = !/[\u0600-\u06FF]/.test(reply);
+  return en ? `\n\n📱 Track your orders, points & package in our app — one tap and you're in:\n${link}`
+    : `\n\n📱 تابع طلباتك ونقاطك وباقتك من تطبيقنا — ضغطة وحدة وتدخل حسابك:\n${link}`;
 }
 const SYSTEM_SIGN = /(فريق 997 Laundry|The 997 Laundry team|997 Laundry ٹیم|997 Laundry team) 💙\s*$/; // signature of the system's automatic messages // sign-in code shown by the customer app
 const STATUS_AR = { received: "قيد التنظيف", ready: "جاهز للاستلام", delivered: "تم التسليم", cancelled: "ملغي" };
@@ -525,6 +540,7 @@ async function handleValue(env, deps, value) {
       if (latest && latest.wa_id && latest.wa_id !== m.id) reply = "";
     }
     if (reply && env.WA_TOKEN && env.WA_PHONE_ID) {
+      if (!(ctx.patch && ctx.patch.flag)) reply += await appFooterFor(env, D, shop, phone, ctx.cust || cust, reply).catch((e) => { console.error("app footer", e && e.message); return ""; });
       try {
         const wid = await waText(env, f, phone, reply);
         await D.post("wa_messages", { shop_id: shop, phone, dir: "out", who: "bot", body: reply.slice(0, 4000), wa_id: wid }, "return=minimal");

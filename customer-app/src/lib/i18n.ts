@@ -37,6 +37,14 @@ const ar = {
   beforeDiscount: "قبل الخصم", discountVal: "الخصم", finalTotal: "الإجمالي النهائي", paidSoFar: "المدفوع", dueNow: "المطلوب دفعه",
   loyaltyCard: "بطاقة الولاء", points: "نقطة", worth: "تساوي", toNext: "باقي", forTier: "للفئة", commitment: "التزامك بالدفع",
   loyaltyHow: "كل 1 د.ب تدفعها = {perBD} نقطة · كل {rp} نقطة = {rv} د.ب رصيد. اطلب الاستبدال من المحل أو على واتساب.", redeem: "استبدال النقاط على واتساب",
+  moneyTitle: "حسابك معنا", onAccount: "على الحساب", readyToPay: "طلبات جاهزة للدفع", onPickup: "يُدفع عند الاستلام (قيد التنظيف)", allClear: "حسابك صافي — ما عليك شي ✅", payOnPickup: "يُدفع عند الاستلام", seeOrders: "شوف التفاصيل ←",
+  rewardIn: "باقي {n} نقطة على مكافأة {v}", rewardReady: "🎁 عندك مكافأة جاهزة — تقدر تستبدلها الحين", tiersTitle: "مستويات البطاقة", tierFrom: "من {min} صرف خلال 90 يوم", tierPerk: "خصم {d}% في عروضنا", youAreHere: "مستواك الحالي",
+  howEarn: "كيف أجمع النقاط وأستفيد منها؟", earn1: "💵 كل 1 د.ب تدفعها = {perBD} نقطة", earn2: "🎁 كل {rp} نقطة = {rv} د.ب تنضاف لرصيدك", earn3: "🧾 الرصيد ينخصم من طلباتك الجاية تلقائياً", earn4: "📈 كل ما زاد صرفك خلال 90 يوم ترتفع فئتك وتكبر خصوماتك", earn5: "💙 الدفع في وقته يرفع نسبة التزامك",
+  earnedTotal: "جمعت", redeemedTotal: "استبدلت", tapMore: "اضغط للتفاصيل", hideMore: "إخفاء", used: "مستخدم", usageHistory: "سجل الاستهلاك",
+  statsTitle: "إحصائياتك معنا", statOrders: "طلب", statPieces: "قطعة", statSpent: "إجمالي الصرف", statSince: "عميل من",
+  welcomeTitle: "أهلاً فيك في تطبيق مغسلة 997 🎉", welcome1: "🧺 تابع كل طلب لحظة بلحظة لين يجهز", welcome2: "🎟 باقتك ونقاطك وحسابك — كلها هنا وبنفس أرقام المحل", welcome3: "🚚 احجز استلام أو توصيل من البيت بضغطة", gotIt: "تمام 👍",
+  installTitle: "📲 خلّ التطبيق على شاشتك الرئيسية", installIos: "في سفاري: اضغط زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية»", installAndroid: "اضغط «تثبيت» ويصير التطبيق على جوالك مثل أي تطبيق", installBtn: "تثبيت", later: "لاحقاً",
+  loginKeyBad: "رابطك الشخصي تغيّر أو انتهى — أرسل «دخول» على واتساب ويوصلك رابط جديد",
 };
 type Dict = typeof ar;
 const en: Dict = {
@@ -75,6 +83,14 @@ const en: Dict = {
   beforeDiscount: "Before discount", discountVal: "Discount", finalTotal: "Final total", paidSoFar: "Paid", dueNow: "Amount to pay",
   loyaltyCard: "Loyalty card", points: "points", worth: "worth", toNext: "", forTier: "more to reach", commitment: "Payment commitment",
   loyaltyHow: "Every 1 BD you pay = {perBD} points · every {rp} points = {rv} BD credit. Ask the shop or on WhatsApp to redeem.", redeem: "Redeem on WhatsApp",
+  moneyTitle: "Your account", onAccount: "On account", readyToPay: "Ready orders to pay", onPickup: "To pay on pickup (being cleaned)", allClear: "All clear — nothing to pay ✅", payOnPickup: "Pay on pickup", seeOrders: "See details →",
+  rewardIn: "{n} more points to a {v} reward", rewardReady: "🎁 You have a reward ready — redeem it now", tiersTitle: "Card tiers", tierFrom: "from {min} spent in 90 days", tierPerk: "{d}% off in our offers", youAreHere: "Your tier",
+  howEarn: "How do I earn & use points?", earn1: "💵 Every 1 BD you pay = {perBD} points", earn2: "🎁 Every {rp} points = {rv} BD added to your credit", earn3: "🧾 Your credit comes off your next orders automatically", earn4: "📈 The more you spend in 90 days, the higher your tier and your discounts", earn5: "💙 Paying on time raises your commitment score",
+  earnedTotal: "Earned", redeemedTotal: "Redeemed", tapMore: "Tap for details", hideMore: "Hide", used: "used", usageHistory: "Usage history",
+  statsTitle: "Your stats", statOrders: "orders", statPieces: "pieces", statSpent: "Total spent", statSince: "Customer since",
+  welcomeTitle: "Welcome to the 997 Laundry app 🎉", welcome1: "🧺 Follow every order live until it's ready", welcome2: "🎟 Your package, points and account — all here, same figures as the shop", welcome3: "🚚 Book a home pickup or delivery in one tap", gotIt: "Got it 👍",
+  installTitle: "📲 Add the app to your home screen", installIos: "In Safari: tap Share ⬆️ then “Add to Home Screen”", installAndroid: "Tap “Install” and it sits on your phone like any app", installBtn: "Install", later: "Later",
+  loginKeyBad: "Your personal link has changed or expired — send “login” on WhatsApp for a new one",
 };
 export type TKey = keyof Dict;
 export const DICT: Record<Lang, Dict> = { ar, en };

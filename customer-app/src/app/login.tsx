@@ -71,7 +71,7 @@ export default function Login() {
   };
   const askLink = () => { const num = (start && start.shopNumber) || "97339599902"; Linking.openURL(`https://wa.me/${num}?text=${encodeURIComponent("دخول")}`).catch(() => {}); };
 
-  const linkMsg = linkErr === "used" ? t("loginLinkUsed") : linkErr === "expired" ? t("loginLinkExpired") : linkErr ? t("loginErr") : "";
+  const linkMsg = linkErr === "used" ? t("loginLinkUsed") : linkErr === "expired" ? t("loginLinkExpired") : linkErr === "key" ? t("loginKeyBad") : linkErr ? t("loginErr") : "";
   return (
     <Screen>
       <Row style={{ justifyContent: "flex-end" }}>

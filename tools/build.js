@@ -35,7 +35,9 @@ for (const f of fs.readdirSync(path.join(root, "src", "pwa"))) fs.copyFileSync(p
   for (const fnName of ["whatsapp-bot", "customer-api"]) { // the WhatsApp assistant and the customer app use the same names
     const fn = path.join(root, "supabase", "functions", fnName, "index.ts");
     const code = fs.readFileSync(fn, "utf8");
-    const next = code.replace(/\/\/ @@CATALOG_START\n[\s\S]*?\/\/ @@CATALOG_END/, `// @@CATALOG_START\nconst CATALOG = ${JSON.stringify(cat)};\n// @@CATALOG_END`);
+    let next = code.replace(/\/\/ @@CATALOG_START\n[\s\S]*?\/\/ @@CATALOG_END/, `// @@CATALOG_START\nconst CATALOG = ${JSON.stringify(cat)};\n// @@CATALOG_END`);
+    // the customer app's server computes money with the system's own finance engine (same numbers everywhere)
+    if (next.includes("// @@FINANCE_START")) next = next.replace(/\/\/ @@FINANCE_START\n[\s\S]*?\/\/ @@FINANCE_END/, () => `// @@FINANCE_START\n${src("finance.js").trim()}\n// @@FINANCE_END`);
     if (next !== code) fs.writeFileSync(fn, next);
   }
 }
