@@ -6,11 +6,11 @@ import { useSession } from "../../lib/session";
 import { Badge, Btn, Card, Empty, Loading, Logo, Row, Screen, Section, T } from "../../components/ui";
 import { OrderCard } from "../../components/OrderCard";
 import { PackageCard } from "../../components/PackageCard";
-import { LoyaltyCard } from "../../components/LoyaltyCard";
 import { OfferBanner } from "../../components/OfferBanner";
 import { MoneyCard } from "../../components/MoneyCard";
 import { Welcome } from "../../components/Welcome";
 import { UrgentPromo } from "../../components/Urgent";
+import { PointsHow } from "../../components/PointsHow";
 import { C } from "../../lib/theme";
 import { bhToday, dayLabel, slotKey } from "../../lib/i18n";
 import { SHOP_WHATSAPP } from "../../lib/config";
@@ -23,18 +23,46 @@ export default function HomeScreen() {
   // «أم أحمد» / «بو علي» stay whole; otherwise the first name only
   const parts = (home.customer.name || "").trim().split(/\s+/);
   const first = /^(أم|ام|أبو|ابو|بو|بن|عبد|Um|Umm|Abu|Bu)$/i.test(parts[0] || "") || parts.length <= 2 && parts.join(" ").length <= 12 ? parts.slice(0, 2).join(" ") : parts[0];
+  const quick: [string, string, string, string, () => void][] = [
+    ["🏷️", t("qPrices"), "#9a7413", C.goldSoft, () => router.push("/prices")],
+    ["⚡", t("qUrgent"), C.orange, C.orangeSoft, () => router.push("/book?urgent=1")],
+    ["🧺", t("qOrders"), C.blue, C.soft, () => router.push("/orders")],
+    ["💬", t("qChat"), C.wa, C.greenSoft, () => Linking.openURL(`https://wa.me/${wa}`)],
+  ];
   return (
     <Screen onRefresh={refreshHome} refreshing={loadingHome}>
-      <Card tone="navy" style={{ paddingVertical: 20 }}>
+      {/* hero: greeting + the main action (order) */}
+      <View style={{ backgroundColor: C.navy, borderRadius: 22, padding: 18, overflow: "hidden" }}>
+        <View pointerEvents="none" style={{ position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: C.blue, opacity: 0.3, top: -120, left: -70 }} />
+        <View pointerEvents="none" style={{ position: "absolute", width: 130, height: 130, borderRadius: 65, backgroundColor: C.sky, opacity: 0.22, bottom: -70, right: 30 }} />
         <Row style={{ justifyContent: "space-between" }}>
           <View style={{ flex: 1 }}>
-            <T color="#bcd7e8" size={14}>{h < 12 ? t("morning") : t("evening")} 👋</T>
-            <T color="#fff" w="x" size={24}>{t("hello")} {first}</T>
-            <T color="#bcd7e8" size={13} style={{ marginTop: 2 }}>{t("tagline")}</T>
+            <T color="#bcd7e8" size={13}>{h < 12 ? t("morning") : t("evening")} 👋</T>
+            <T color="#fff" w="x" size={22}>{t("hello")} {first}</T>
           </View>
-          <Logo size={64} white />
+          <Logo size={48} white />
         </Row>
-      </Card>
+        <Pressable onPress={() => router.push("/book")} style={({ pressed }) => ({ marginTop: 14, backgroundColor: "#fff", borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, opacity: pressed ? 0.9 : 1 })}>
+          <Row gap={10}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.soft, alignItems: "center", justifyContent: "center" }}><T size={20} center>🚚</T></View>
+            <View style={{ flex: 1 }}>
+              <T w="x" size={16} color={C.navy}>{t("heroCta")}</T>
+              <T size={12} color={C.muted}>{t("heroSub")}</T>
+            </View>
+            <T w="x" size={18} color={C.blue}>{lang === "ar" ? "‹" : "›"}</T>
+          </Row>
+        </Pressable>
+      </View>
+
+      {/* small, tidy shortcuts */}
+      <Row gap={8} style={{ marginTop: 12, alignItems: "stretch" }}>
+        {quick.map(([icon, label, color, bg, go]) => (
+          <Pressable key={label} onPress={go} style={({ pressed }) => ({ flex: 1, flexBasis: 0, backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingVertical: 10, alignItems: "center", opacity: pressed ? 0.85 : 1 })}>
+            <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}><T size={18} center>{icon}</T></View>
+            <T w="b" size={12} center color={color} numberOfLines={1} style={{ marginTop: 4 }}>{label}</T>
+          </Pressable>
+        ))}
+      </Row>
 
       <Welcome />
 
@@ -42,19 +70,7 @@ export default function HomeScreen() {
 
       <OfferBanner offers={(catalog && catalog.offers) || []} />
 
-      {home.loyalty ? <Pressable onPress={() => router.push("/account")}><LoyaltyCard l={home.loyalty} compact /></Pressable> : null}
-
-      <Row style={{ marginTop: 14 }} gap={10}>
-        <Card onPress={() => router.push("/book")} style={{ flex: 1, alignItems: "center", paddingVertical: 16, paddingHorizontal: 8, height: "100%" }}>
-          <T size={28} center>🚚</T><T w="b" size={13} center style={{ marginTop: 4 }}>{t("bookPickup")}</T>
-        </Card>
-        <Card onPress={() => router.push("/prices")} style={{ flex: 1, alignItems: "center", paddingVertical: 16, paddingHorizontal: 8, height: "100%" }}>
-          <T size={28} center>🏷️</T><T w="b" size={13} center style={{ marginTop: 4 }}>{t("prices")}</T>
-        </Card>
-        <Card onPress={() => Linking.openURL(`https://wa.me/${wa}`)} style={{ flex: 1, alignItems: "center", paddingVertical: 16, paddingHorizontal: 8, height: "100%" }}>
-          <T size={28} center>💬</T><T w="b" size={13} center style={{ marginTop: 4 }}>{t("chatUs")}</T>
-        </Card>
-      </Row>
+      {home.loyalty ? <PointsHow l={home.loyalty} /> : null}
 
       <UrgentPromo />
 
@@ -73,7 +89,7 @@ export default function HomeScreen() {
       </> : null}
 
       <Section title={t("activeOrders")} action={home.recent.length ? t("allOrders") : undefined} onAction={() => router.push("/orders")} />
-      {home.active.length ? home.active.map((o) => <OrderCard key={o.id} o={o} />) : <Card><Empty icon="🧺" text={t("noActive")} /></Card>}
+      {home.active.length ? home.active.map((o) => <OrderCard key={o.id} o={o} />) : <Card><Empty icon="🧺" text={t("noActive")} /><Btn title={t("noActiveCta")} icon="🚚" onPress={() => router.push("/book")} /></Card>}
 
       {home.packages.length ? <>
         <Section title={`🎟 ${t("myPackage")}`} />

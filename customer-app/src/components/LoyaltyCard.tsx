@@ -21,7 +21,7 @@ function Bar({ pct, color, track }: { pct: number; color: string; track: string 
 
 export function LoyaltyCard({ l, compact }: { l: Loyalty; compact?: boolean }) {
   const { t, lang, catalog } = useSession(); const { start } = useDir();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [a, b] = BG[l.tier] || BG.bronze;
   const tierName = lang === "ar" ? l.tierAr : l.tierEn;
   const tierPct = l.next ? Math.max(0.04, Math.min(1, l.spent90 / (l.spent90 + l.next.need || 1))) : 1;

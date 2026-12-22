@@ -81,6 +81,8 @@ function reply(body) {
   check("home shows the debt banner, active orders and the package", /عليك مبلغ متبقي/.test(await text()) && /#00055/.test(await text()) && /25/.test(await text()) && /قطعة متبقية/.test(await text()));
   check("home shows the shop's current offer", /🎉 عرض العيد الوطني/.test(await text()) && /\+16 قطعة مجاناً/.test(await text()));
   check("💳 loyalty card on home: tier, points, card number", /ذهبي/.test(await text()) && /1,240/.test(await text()) && /997-692392/.test(await text()));
+  check("⭐ home explains how to collect points without a tap (shop rules) and leads to ordering", /كيف تجمع النقاط/.test(await text()) && /كل 1 د.ب تدفعه = 10 نقاط/.test(await text()) && /كل 500 نقطة = 1.000/.test(await text()) && /خصم لين 20%/.test(await text()) && /اطلب استلام من البيت/.test(await text()) && /اطلب الحين واجمع نقاط/.test(await text()));
+  if (SHOTS) { await page.getByText("كيف تجمع النقاط").first().scrollIntoViewIfNeeded(); await shot("2a-points"); await page.mouse.wheel(0, -5000); await page.waitForTimeout(400); await shot("2b-top"); }
   check("👋 first-run welcome card explains the app", /أهلاً فيك في تطبيق مغسلة 997/.test(await text()));
   check("money card = the shop's figures: owed now 3.400 = on account 1.000 + ready to pay 2.400; in progress 1.600 to pay on pickup",
     /3\.400/.test(await text()) && /على الحساب/.test(await text()) && /طلبات جاهزة للدفع/.test(await text()) && /يُدفع عند الاستلام \(قيد التنظيف\)/.test(await text()) && /1\.600/.test(await text()));
@@ -124,8 +126,7 @@ function reply(body) {
   await page.goto(base + "account"); await page.waitForTimeout(1500);
   check("account shows the full card with the redeem button", /استبدال النقاط على واتساب/.test(await text()) && /التزامك بالدفع: 92%/.test(await text()));
   check("account: points earned / redeemed and stats (orders, pieces, spent)", /جمعت 1,500/.test(await text()) && /استبدلت 260/.test(await text()) && /212/.test(await text()) && /96\.500/.test(await text()));
-  await tap("كيف أجمع النقاط"); await page.waitForTimeout(300);
-  check("tap «how do I earn points» → rules + tier ladder with your tier marked", /كل 1 د.ب تدفعها = 10 نقطة/.test(await text()) && /كل 500 نقطة = 1.000/.test(await text()) && /بلاتيني/.test(await text()) && /مستواك الحالي/.test(await text()) && /خصم 20%/.test(await text()));
+  check("«how do I earn points» is open without a tap → rules + tier ladder with your tier marked", /كل 1 د.ب تدفعها = 10 نقطة/.test(await text()) && /كل 500 نقطة = 1.000/.test(await text()) && /بلاتيني/.test(await text()) && /مستواك الحالي/.test(await text()) && /خصم 20%/.test(await text()));
   await shot("6a-account");
   await tap("English"); await page.waitForTimeout(600);
   check("English switch works everywhere", /Account/.test(await text()) && /Sign out/.test(await text()));

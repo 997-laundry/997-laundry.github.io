@@ -66,7 +66,7 @@ export function Badge({ label, color = C.blue, bg = C.soft }: { label: string; c
 export function Section({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
     <Row style={{ justifyContent: "space-between", marginTop: 22, marginBottom: 10 }}>
-      <T w="x" size={18}>{title}</T>
+      <Row gap={8}><View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: C.blue }} /><T w="x" size={18}>{title}</T></Row>
       {action ? <Pressable onPress={onAction}><T w="b" size={14} color={C.blue}>{action}</T></Pressable> : null}
     </Row>
   );

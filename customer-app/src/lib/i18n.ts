@@ -46,6 +46,9 @@ const ar = {
   installTitle: "📲 خلّ التطبيق على شاشتك الرئيسية", installIos: "في سفاري: اضغط زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية»", installAndroid: "اضغط «تثبيت» ويصير التطبيق على جوالك مثل أي تطبيق", installBtn: "تثبيت", later: "لاحقاً",
   loginKeyBad: "رابطك الشخصي تغيّر أو انتهى — أرسل «دخول» على واتساب ويوصلك رابط جديد",
   urgentTitle: "⚡ توصيل مستعجل", urgentSub: "نستلم بأقرب وقت اليوم وترجع لك خلال {h} ساعات", urgentPrice: "السعر: {p}", urgentDouble: "ضعف السعر العادي", urgentPct: "+{n}% على السعر", urgentBadge: "⚡ مستعجل",
+  ptsMine: "نقاطك", ptsTitle: "كيف تجمع النقاط؟", ptsStep1: "كل 1 د.ب تدفعه = {per} نقاط", ptsStep2: "كل {rp} نقطة = {rv} رصيد ينخصم من طلبك", ptsStep3: "كل ما ترتفع فئتك تاخذ خصم لين {d}% في عروضنا", ptsStep3b: "كل ما ترتفع فئتك تكبر خصوماتك",
+  ptsLeft: "باقي {n} نقطة وتاخذ {rv} رصيد 🎁", ptsCta: "اطلب الحين واجمع نقاط",
+  heroCta: "اطلب استلام من البيت", heroSub: "نستلم ونرجّعها لك نظيفة ومكوية", qPrices: "الأسعار", qUrgent: "مستعجل", qOrders: "طلباتي", qChat: "واتساب", noActiveCta: "اطلب أول طلب الحين",
   urgentPromo: "⚡ تحتاجها مستعجل؟", urgentPromoSub: "استلام وتوصيل مستعجل — جاهزة خلال {h} ساعات", urgentDeliver: "⚡ وصّلوه لي بأقرب وقت اليوم",
 };
 type Dict = typeof ar;
@@ -94,6 +97,9 @@ const en: Dict = {
   installTitle: "📲 Add the app to your home screen", installIos: "In Safari: tap Share ⬆️ then “Add to Home Screen”", installAndroid: "Tap “Install” and it sits on your phone like any app", installBtn: "Install", later: "Later",
   loginKeyBad: "Your personal link has changed or expired — send “login” on WhatsApp for a new one",
   urgentTitle: "⚡ Urgent delivery", urgentSub: "We collect at the earliest time today and it's back within {h} hours", urgentPrice: "Price: {p}", urgentDouble: "double the normal price", urgentPct: "+{n}% on the price", urgentBadge: "⚡ Urgent",
+  ptsMine: "Your points", ptsTitle: "How to collect points", ptsStep1: "Every 1 BD you pay = {per} points", ptsStep2: "Every {rp} points = {rv} credit off your order", ptsStep3: "Higher tier = up to {d}% off in our offers", ptsStep3b: "Higher tier = bigger discounts",
+  ptsLeft: "{n} more points for a {rv} reward 🎁", ptsCta: "Order now & collect points",
+  heroCta: "Book a home pickup", heroSub: "We collect and bring it back clean & ironed", qPrices: "Prices", qUrgent: "Urgent", qOrders: "My orders", qChat: "WhatsApp", noActiveCta: "Place your first order",
   urgentPromo: "⚡ Need it urgently?", urgentPromoSub: "Urgent pickup & delivery — ready within {h} hours", urgentDeliver: "⚡ Deliver it at the earliest time today",
 };
 export type TKey = keyof Dict;
