@@ -3650,6 +3650,10 @@
     const tips = [];
     const tip = (lvl, icon, title, body, act, page) => tips.push({ lvl, icon, title, body, act, page });
     if (late.length) tip(1, "⏰", DD(`${late.length} طلب متأخر عن موعده`, `${late.length} orders are past their due time`), DD("العملاء ينتظرون — قدّمها في التشغيل الآن، وأرسل للعميل رسالة اعتذار مع الموعد الجديد.", "Customers are waiting — move them up now and message the customer with a new time."), DD("عرض الطلبات", "Open orders"), "orders");
+    { const ba = readyDropsByArea();
+      if (ba.length) { const n = ba.reduce((a, g) => a + g.orders.length, 0); tip(1, "🚚", DD(`جاهز للتوصيل اليوم: ${ba.map((g) => `${g.orders.length} في ${g.area}`).join(" · ")}`, `Ready to deliver today: ${ba.map((g) => `${g.orders.length} in ${g.area}`).join(" · ")}`), DD(`${n} ${n === 1 ? "طلب جاهز" : "طلبات جاهزة"} وأصحابها يبون توصيل — رتّب مشوار واحد لكل منطقة من صفحة التوصيل (فيها مسار كل منطقة).`, `${n} ready order(s) to deliver — plan one trip per area from the delivery page (it has each area's route).`), DD("صفحة التوصيل", "Delivery"), "delivery"); }
+      const offer = orders.filter((o) => o.status === "ready" && !(o.delivery && o.delivery.drop) && o.customerId && (() => { const st = tripState(o.customerId); return st.hasPkg && st.left > 0; })());
+      if (offer.length) tip(3, "🎟", DD(`${offer.length} طلب جاهز لعملاء باقات عندهم مشاوير توصيل مجانية`, `${offer.length} ready orders of package customers with free delivery trips`), DD("اعرض عليهم التوصيل — خدمة مدفوعة سلفاً في باقتهم وترفع رضاهم وتجديدهم.", "Offer to deliver — it's already paid in their package and lifts renewals."), DD("عرض الطلبات", "Open orders"), "orders"); }
     if (readyOld.length) tip(1, "📦", DD(`${readyOld.length} طلب جاهز لم يُستلم منذ أكثر من 3 أيام (${money(readyOldValue)})`, `${readyOld.length} ready orders uncollected for 3+ days (${money(readyOldValue)})`), DD("أموال ومساحة مجمّدة — أرسل تذكيراً على واتساب أو اعرض التوصيل للبيت.", "Money and shelf space are stuck — send a WhatsApp reminder or offer home delivery."), DD("عرض الطلبات", "Open orders"), "orders");
     if (fin && oldDebt.length) tip(1, "💳", DD(`ديون أقدم من 14 يوماً: ${money(oldDebtValue)} على ${new Set(oldDebt.map((o) => o.customerId)).size} عميل`, `Debts older than 14 days: ${money(oldDebtValue)} from ${new Set(oldDebt.map((o) => o.customerId)).size} customers`), DD("ابدأ بالأكبر قيمة: تذكير لطيف اليوم، ثم اتصال. لا تقبل طلباً آجلاً جديداً قبل السداد.", "Start with the largest: a friendly reminder today, then a call. Avoid new credit until they pay."), DD("الأرصدة", "Balances"), "balances");
     const unc = unclosed.slice(-3).map((x) => x.slice(5)).join(lang === "ar" ? "، " : ", ") + (unclosed.length > 3 ? (lang === "ar" ? ` و${unclosed.length - 3} أيام أخرى` : ` +${unclosed.length - 3} more`) : "");
@@ -5739,6 +5743,8 @@
           order.readyAt = now;
           order.readyBy = me ? me.name : ""; order.readyById = me ? me.id : "";
           order.statusHistory.push({ status: "ready", at: now, by: me ? me.name : "", note });
+          if (order.progress) order.progress = { ...order.progress, done: orderPcs(order), total: orderPcs(order) };
+          setTimeout(() => readyAreaNotice(order), 1200);
         };
         if (v.method === "later") {
           const now = new Date().toISOString();
@@ -5995,12 +6001,14 @@
         <div class="details-box full-span" style="grid-column:1/-1">
           <h4>${t("dlg_status")}</h4>
           <div class="stack-list">${order.statusHistory.map((h) => `<div class="details-line"><span>${statusLabel(h.status)}</span><strong>${fmtDT(h.at)}</strong></div>`).join("")}</div>
+          ${order.status === "received" && order.progress ? `<div class="details-line"><span>🧺 ${lang !== "ar" ? "Pieces done" : "المنجز من القطع"}</span><strong>${order.progress.done} / ${orderPcs(order)} (${Math.round((order.progress.done / Math.max(1, orderPcs(order))) * 100)}%) — ${esc(order.progress.by || "")} · ${fmtDT(order.progress.at)}</strong></div><div class="pkg-bar" style="margin:4px 0 2px"><i style="width:${Math.min(100, Math.round((order.progress.done / Math.max(1, orderPcs(order))) * 100))}%"></i></div>` : ""}
         </div>
         ${staffInfoHtml(order)}
         ${order.notes ? `<div class="details-box full-span" style="grid-column:1/-1"><h4>${t("dlg_notes")}</h4><p>${esc(order.notes)}</p></div>` : ""}
       </div>
       <div class="details-actions">
         ${next ? `<button class="primary-btn" id="advanceStatusBtn">${lang === "ar" ? (next === "ready" ? "✓ تجهيز الطلب (الدفع الآن أو لاحقاً)" : next === "delivered" ? (order.paymentConfirmed ? "📦 تسليم الطلب للعميل" : "💳📦 تحصيل المبلغ وتسليم الطلب") : t("dlg_advance_to", statusLabel(next))) : t("dlg_advance_to", statusLabel(next))}</button>` : ""}
+        ${order.status === "received" ? `<button class="secondary-btn" id="orderProgressBtn">🧺 ${lang !== "ar" ? "Record pieces done" : "تسجيل المنجز من القطع"}${order.progress ? ` (${order.progress.done}/${orderPcs(order)})` : ""}</button>` : ""}
         ${orderOwedNow(order) > 0 && order.paymentConfirmed && cust && can("balance_tx") ? `<button class="primary-btn" id="payOrderRemainingBtn">💵 ${lang !== "ar" ? `Collect remaining (${money(orderOwedNow(order))})` : `تحصيل المتبقي على الطلب (${money(orderOwedNow(order))})`}</button>` : ""}
         ${order.status === "received" && !order.paymentConfirmed && can("create_order") ? `<button class="secondary-btn" id="editOrderBtn">✏️ ${lang !== "ar" ? "Edit order" : "تعديل الطلب"}</button>` : ""}
         ${order.status !== "cancelled" && order.status !== "delivered" ? `<button class="secondary-btn" id="cancelOrderBtn">${t("dlg_cancel_order")}</button>` : ""}
@@ -6031,6 +6039,7 @@
       toast(t("toast_status_updated"));
     });
     document.getElementById("editOrderBtn")?.addEventListener("click", () => openEditOrderForm(order));
+    document.getElementById("orderProgressBtn")?.addEventListener("click", () => openProgressForm(order));
     document.getElementById("payOrderRemainingBtn")?.addEventListener("click", () => balTxForm({ custId: cust.id, type: "credit", amount: orderOwedNow(order), orderId: order.id, onDone: () => { if (orderDialog.open) renderOrderDialog(); renderOrdersPage(); } }));
     document.getElementById("orderDlgCustomer")?.addEventListener("click", () => { orderDialog.close(); openCustomerProfile(cust.id); });
     document.getElementById("cancelOrderBtn")?.addEventListener("click", () => {
@@ -8268,6 +8277,67 @@
     try { waIntakeAlert(); } catch (e) { /* ignore */ }
   }
 
+  let dlvArea = ""; // فلتر المنطقة في صفحة التوصيل
+  // 📍 منطقة الطلب للتوصيل: من عنوان التوصيل أولاً ثم منطقة العميل — مع توحيد الأسماء (الرفاع الشرقي → الرفاع)
+  function areaOf(o) {
+    const KNOWN = ["الرفاع", "مدينة عيسى", "مدينة حمد", "المنامة", "المحرق", "سترة", "عالي", "سلماباد", "جدحفص", "عوالي", "الزلاق", "عسكر", "جو", "البديع", "السنابس", "توبلي", "سند", "النويدرات", "العكر", "الحد", "البسيتين", "الجفير", "السيف", "سار", "الجنبية", "بوري", "دمستان", "كرزكان", "الدراز", "الهملة", "الماحوز", "القضيبية", "العدلية", "أم الحصم", "الصخير", "الرويس"];
+    const EN = { riffa: "الرفاع", "isa town": "مدينة عيسى", "hamad town": "مدينة حمد", manama: "المنامة", muharraq: "المحرق", sitra: "سترة", aali: "عالي", awali: "عوالي", zallaq: "الزلاق", budaiya: "البديع", tubli: "توبلي", hidd: "الحد", juffair: "الجفير", seef: "السيف", saar: "سار", janabiya: "الجنبية" };
+    const c = customers.find((x) => x.id === o.customerId) || {};
+    const firstPart = String((o.delivery && o.delivery.address) || "").split(/\s+[—–-]\s+|،|,/)[0];
+    const norm = (v) => String(v || "").replace(/[أإآ]/g, "ا").replace(/\s+/g, " ").trim();
+    for (const src of [firstPart, c.area, (o.delivery && o.delivery.address) || ""]) {
+      const t = norm(src); if (!t) continue;
+      const hit = KNOWN.find((a) => { const bare = norm(a).replace(/^ال/, ""); return new RegExp(`(^|\\s)(ال)?${bare}(\\s|$)`).test(t); });
+      if (hit) return hit;
+      const en = Object.keys(EN).find((k) => t.toLowerCase().includes(k)); if (en) return EN[en];
+    }
+    return String(c.area || firstPart || "").trim() || DL("بدون منطقة", "No area");
+  }
+  const orderPcs = (o) => (o.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
+  // الطلبات الجاهزة للتوصيل (لم تُسلَّم) مجمّعة حسب المنطقة — الأكثر أولاً
+  function readyDropsByArea(list) {
+    const m = new Map();
+    (list || orders.filter((o) => o.status === "ready" && o.delivery && o.delivery.drop && o.delivery.dropStatus !== "done")).forEach((o) => {
+      const a = areaOf(o), g = m.get(a) || { area: a, orders: [], pcs: 0, collect: 0 };
+      g.orders.push(o); g.pcs += orderPcs(o); g.collect = round3(g.collect + orderOwedNow(o)); m.set(a, g);
+    });
+    return [...m.values()].sort((x, y) => y.orders.length - x.orders.length || x.area.localeCompare(y.area, "ar"));
+  }
+  // بعد تجهيز طلب: تنبيه منسّق — كم طلب صار جاهز للتوصيل في نفس المنطقة، أو اقتراح التوصيل لعميل باقة عنده مشاوير مجانية
+  function readyAreaNotice(order) {
+    if (!order || order.status !== "ready") return;
+    if (order.delivery && order.delivery.drop) {
+      const a = areaOf(order), g = readyDropsByArea().find((x) => x.area === a), n = g ? g.orders.length : 1;
+      toast(DL(`🚚 جاهز للتوصيل — صار عندنا ${n} ${n === 1 ? "طلب جاهز" : "طلبات جاهزة"} في ${a}${g && g.pcs ? ` (${g.pcs} قطعة)` : ""}`, `🚚 Ready to deliver — ${n} ready order${n === 1 ? "" : "s"} in ${a} now`));
+      return;
+    }
+    const st = order.customerId ? tripState(order.customerId) : null;
+    if (st && st.hasPkg && st.left > 0) toast(DL(`💡 العميل عنده ${st.left} مشاوير توصيل مجانية — اعرض عليه نوصل له الطلب`, `💡 The customer has ${st.left} free delivery trips — offer to deliver`));
+  }
+  // 🧺 تسجيل المنجز من قطع الطلب (للعامل): كم قطعة خلصت من أصل الطلب — وعند اكتمالها يقترح تجهيز الطلب
+  function openProgressForm(order) {
+    if (!order || order.status !== "received") return;
+    const total = orderPcs(order), cur = order.progress ? Number(order.progress.done) || 0 : 0;
+    openQuickForm({
+      title: DL(`🧺 المنجز من طلب #${order.number}`, `🧺 Pieces done — order #${order.number}`),
+      sub: DL(`الطلب ${total} قطعة. اكتب كم قطعة خلصت (غسيل/كوي) لين الحين${cur ? ` — المسجّل الآن ${cur}` : ""}.`, `The order has ${total} pieces. Enter how many are finished so far${cur ? ` — recorded now: ${cur}` : ""}.`),
+      fields: [{ id: "done", label: DL(`عدد القطع المنجزة (من ${total})`, `Pieces done (of ${total})`), type: "number", step: "1", min: 0, value: cur || total }],
+      submitLabel: DL("حفظ", "Save"),
+      onSubmit: (v) => {
+        const done = Math.floor(Number(normDigits(String(v.done))));
+        if (!(done >= 0 && done <= total)) { toast(DL(`العدد بين 0 و ${total}`, `Enter 0 to ${total}`)); return false; }
+        const now = new Date().toISOString();
+        order.progress = { done, total, at: now, by: me ? me.name : "", byId: me ? me.id : "" };
+        order.progressLog = [...(order.progressLog || []), { done, at: now, by: me ? me.name : "" }].slice(-30);
+        logActivity(`🧺 المنجز من طلب #${order.number}: ${done}/${total} قطعة`);
+        persistAll(); if (orderDialog.open) renderOrderDialog(); renderOrdersPage();
+        if (done === total) {
+          setTimeout(() => confirmAction(DL(`✓ خلصت كل القطع (${total}) — تجهّز الطلب #${order.number} الحين؟${order.delivery && order.delivery.drop ? ` (عنده توصيل إلى ${areaOf(order)})` : ""}`, `✓ All ${total} pieces are done — mark order #${order.number} ready now?`), () => openReadyPaymentForm(order)), 200);
+        } else toast(DL(`✓ سُجّل ${done}/${total} — باقي ${total - done} قطعة`, `✓ Saved ${done}/${total} — ${total - done} left`));
+      },
+    });
+  }
+
   function renderDeliveryPage() {
     const root = document.getElementById("deliveryRoot"); if (!root) return;
     const cfg = dlvCfg(), month = todayStr().slice(0, 7), today = todayStr();
@@ -8282,6 +8352,9 @@
     const dropOrders = orders.filter((o) => o.delivery && o.delivery.drop && o.status !== "cancelled");
     const toDeliver = dropOrders.filter((o) => o.status === "ready" && o.delivery.dropStatus !== "done" && isMine(o.delivery.driverId, o.delivery.driver)).sort((a, b) => (a.delivery.dropStatus === "onway" ? 0 : 1) - (b.delivery.dropStatus === "onway" ? 0 : 1) || String(a.delivery.date || "9").localeCompare(String(b.delivery.date || "9")) || (SLOT_ORDER[a.delivery.slot] ?? 9) - (SLOT_ORDER[b.delivery.slot] ?? 9));
     const working = dropOrders.filter((o) => !["ready", "delivered", "cancelled"].includes(o.status));
+    const byArea = readyDropsByArea(toDeliver), workArea = readyDropsByArea(working);
+    if (dlvArea && !byArea.some((g) => g.area === dlvArea)) dlvArea = "";
+    const shownDeliver = dlvArea ? toDeliver.filter((o) => areaOf(o) === dlvArea) : toDeliver;
     const monthOrders = orders.filter((o) => o.status !== "cancelled" && monthOf(o.createdAt) === month);
     const legs = monthOrders.flatMap((o) => (o.extras || []).filter((l) => String(l.id).startsWith("dlv_")));
     const deliveredMonth = dropOrders.filter((o) => o.status === "delivered" && monthOf(o.deliveredAt) === month).length;
@@ -8397,6 +8470,11 @@
         ${kpi("🛵", DL("في الطريق الآن", "On the way now"), onwayN)}
         ${kpi("📅", DL("وُصّلت هذا الشهر", "Delivered this month"), deliveredMonth, "var(--success)", `${DL("إيراد", "Income")} ${money(legs.reduce((a, l) => a + (Number(l.total) || 0), 0))} · ${legs.filter((l) => l.free).length} ${DL("مشوار مجاني", "free trips")}`)}
       </div>
+      ${byArea.length || workArea.length ? `<div class="panel dlv-areas"><div class="dlv-col-head"><h3>📍 ${DL("جاهز للتوصيل حسب المنطقة", "Ready to deliver by area")}${toDeliver.length ? ` <span class="nav-count">${toDeliver.length}</span>` : ""}</h3>
+          <p>${byArea.length ? DL(`رتّب مشوار واحد لكل منطقة — ${byArea.map((g) => `${g.orders.length} في ${g.area}`).join(" · ")}`, `Plan one trip per area — ${byArea.map((g) => `${g.orders.length} in ${g.area}`).join(" · ")}`) : DL("لا طلبات جاهزة للتوصيل الحين", "No orders ready to deliver now")}</p></div>
+        ${byArea.length ? `<div class="dlv-area-chips"><button type="button" class="dlv-area-chip ${dlvArea ? "" : "on"}" data-dlv-area="">${DL("الكل", "All")} · ${toDeliver.length}</button>${byArea.map((g) => `<button type="button" class="dlv-area-chip ${dlvArea === g.area ? "on" : ""}" data-dlv-area="${esc(g.area)}"><b>📍 ${esc(g.area)}</b> · ${g.orders.length} ${DL(g.orders.length === 1 ? "طلب" : "طلبات", g.orders.length === 1 ? "order" : "orders")} · 👕 ${g.pcs}${g.collect > 0 ? ` · 💰 ${money(g.collect)}` : ""}</button>`).join("")}${dlvArea ? (() => { const r = routeUrl(shownDeliver.map((o) => o.delivery.address)); return r ? `<a class="primary-btn" target="_blank" rel="noopener" href="${esc(r)}">🗺 ${DL(`مسار ${dlvArea}`, `${dlvArea} route`)}</a>` : ""; })() : ""}</div>` : ""}
+        ${workArea.length ? `<div class="dlv-area-next">⏳ ${DL("قيد التجهيز (بتجهز قريباً)", "Being cleaned (coming soon)")}: ${workArea.map((g) => { const done = g.orders.reduce((n, o) => n + (o.progress ? Number(o.progress.done) || 0 : 0), 0); return `<span><b>${esc(g.area)}</b> ${g.orders.length}${done ? ` · 🧺 ${done}/${g.pcs}` : ` · 👕 ${g.pcs}`}</span>`; }).join("")}</div>` : ""}
+      </div>` : ""}
       <div class="panel dlv-route">
         <div class="dlv-col-head dlv-route-head"><div><h3>🧭 ${DL("مشاوير اليوم", "Today's trips")}${stops.length ? ` <span class="nav-count">${stops.length}</span>` : ""}</h3>
           <p>${stops.length ? DL(`${stops.filter((x) => x.type === "pickup").length} استلام · ${stops.filter((x) => x.type === "drop").length} تسليم${cashToCollect > 0 ? ` · 💰 يُحصّل ${money(cashToCollect)}` : ""}`, `${stops.filter((x) => x.type === "pickup").length} pickups · ${stops.filter((x) => x.type === "drop").length} deliveries${cashToCollect > 0 ? ` · 💰 collect ${money(cashToCollect)}` : ""}`) : DL("لا مشاوير مستحقة اليوم", "No trips due today")}</p></div>
@@ -8409,10 +8487,10 @@
           <button type="button" class="primary-btn dlv-main" data-reg-book="${x.cp.id}|${x.date}">📥 ${DL("احجز الموعد", "Book this pickup")}</button></div>`).join("")}</div></div>` : ""}
       <div class="dlv-board">
         ${col(`📥 ${DL("للاستلام من البيوت", "Pickups to collect")}`, DL("اذهب للاستلام ← استلمت الملابس ← أدخل القطع بالمحل", "Go to pickup → collected → add items at the shop"), reqs.length, reqs.map(reqCard).join(""), DL("لا توجد مواعيد — اضغط «حجز استلام من البيت»", "No bookings — press “Book a home pickup”"))}
-        ${col(`📦 ${DL("للتوصيل للبيوت", "Orders to deliver")}`, DL("الطلبات الجاهزة التي يريد أصحابها التوصيل", "Ready orders the customer wants delivered"), toDeliver.length + dreqs.length, dreqs.map(dreqCard).join("") + toDeliver.map(dropCard).join(""), DL("لا توجد طلبات جاهزة للتوصيل", "No ready orders to deliver"))}
+        ${col(`📦 ${DL("للتوصيل للبيوت", "Orders to deliver")}`, DL("الطلبات الجاهزة التي يريد أصحابها التوصيل", "Ready orders the customer wants delivered"), toDeliver.length + dreqs.length, dreqs.map(dreqCard).join("") + shownDeliver.map(dropCard).join(""), DL("لا توجد طلبات جاهزة للتوصيل", "No ready orders to deliver"))}
       </div>
       ${working.length ? `<details class="panel dlv-working"><summary>⏳ ${DL(`طلبات توصيل قيد التنظيف (${working.length}) — تنتقل للتوصيل تلقائياً عندما تجهز`, `Delivery orders being cleaned (${working.length}) — move to “to deliver” automatically when ready`)}</summary>
-        <div class="dlv-rows">${working.map((o) => `<button type="button" class="dlv-row" data-dlv-view="${o.id}"><b>#${esc(o.number)}</b><span>${esc(custOf(o.customerId).name)}</span><span class="status-badge status-${o.status}">${esc(statusLabel(o.status))}</span><span class="section-note">${esc(o.delivery.address || "")}</span></button>`).join("")}</div></details>` : ""}
+        <div class="dlv-rows">${working.map((o) => `<button type="button" class="dlv-row" data-dlv-view="${o.id}"><b>#${esc(o.number)}</b><span>${esc(custOf(o.customerId).name)}</span><span class="status-badge status-${o.status}">${esc(statusLabel(o.status))}</span><span>📍 ${esc(areaOf(o))}</span>${o.progress ? `<span>🧺 ${o.progress.done}/${orderPcs(o)}</span>` : ""}<span class="section-note">${esc(o.delivery.address || "")}</span></button>`).join("")}</div></details>` : ""}
       ${Object.keys(perf).length ? `<details class="panel dlv-working"><summary>🏁 ${DL("أداء المندوبين هذا الشهر", "Drivers this month")}</summary>
         <table class="data-table"><thead><tr><th>${DL("المندوب", "Driver")}</th><th>📥 ${DL("استلام", "Pickups")}</th><th>📦 ${DL("تسليم", "Deliveries")}</th><th>⚠ ${DL("لم تتم", "Missed")}</th></tr></thead>
         <tbody>${Object.entries(perf).map(([n, v]) => `<tr><td>${esc(n)}</td><td>${v.p}</td><td>${v.d}</td><td>${v.m}</td></tr>`).join("")}</tbody></table></details>` : ""}`;
@@ -8432,6 +8510,7 @@
     q("[data-dlv-call]").forEach((b) => (b.onclick = () => { if (b.dataset.dlvCall) window.location.href = `tel:+${cleanPhone(b.dataset.dlvCall)}`; }));
     q("[data-dlv-wa]").forEach((b) => (b.onclick = () => { if (b.dataset.dlvWa) openWhatsApp(b.dataset.dlvWa, ""); }));
     q("[data-dlv-view]").forEach((b) => (b.onclick = () => openOrderDialog(b.dataset.dlvView)));
+    q("[data-dlv-area]").forEach((b) => (b.onclick = () => { dlvArea = b.dataset.dlvArea; renderDeliveryPage(); }));
     q("[data-drv]").forEach((sel) => (sel.onchange = () => {
       const [kind, id] = sel.dataset.drv.split("|"), e = drivers().find((x) => x.id === sel.value);
       const tgt = kind === "req" ? suspendedOrders.find((x) => x.id === id) : (orders.find((x) => x.id === id) || {}).delivery;
