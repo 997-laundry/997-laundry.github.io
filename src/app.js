@@ -8861,7 +8861,7 @@
   function openCampaignQueue(kind, items) {
     let dlg = document.getElementById("campaignDialog");
     if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "campaignDialog"; dlg.className = "modal"; document.body.appendChild(dlg); }
-    const meta = KIND_META[kind];
+    const meta = KIND_META[kind], giftTpl = String((settings.waBot || {}).giftTemplate || "gift_offer");
     const mark = (x, state) => {
       x.state = state;
       x.c.lastCampaign = { kind, at: new Date().toISOString(), by: me ? me.name : "", auto: state === "auto" };
@@ -8876,7 +8876,9 @@
         <div class="row-actions" style="margin:10px 0">
           ${items.some((x) => x.state === "wait" || x.state === "fail") ? `<button class="primary-btn" type="button" id="cqNext">📲 ${DL("افتح واتساب للعميل التالي", "Open WhatsApp for the next customer")}</button>` : `<b style="color:var(--success)">✓ ${DL("اكتملت الحملة", "Campaign complete")}</b>`}
           ${cloudOn() && CLOUD.waBot && items.some((x) => x.state === "wait") ? `<button class="secondary-btn" type="button" id="cqAuto">🤖 ${DL("إرسال تلقائي للجميع", "Send automatically to all")}</button>` : ""}
+          ${kind === "gift" && cloudOn() && CLOUD.waBot && items.some((x) => x.state === "wait" || x.state === "fail") ? `<button class="primary-btn" type="button" id="cqTpl">📨 ${DL(`إرسال للجميع بالقالب المعتمد (${giftTpl})`, `Send to all with the approved template (${giftTpl})`)}</button>` : ""}
         </div>
+        ${kind === "gift" ? `<p class="section-note">📨 ${DL("القالب المعتمد من Meta يوصل لكل الزبائن حتى اللي ما راسلونا (Meta تحاسب على كل مسج تسويقي).", "The Meta-approved template reaches every customer, even those who haven't messaged us (Meta charges per marketing message).")}</p>` : ""}
         <p class="section-note">${DL("الإرسال التلقائي يصل فقط للعملاء اللي راسلوا المحل خلال آخر 24 ساعة (شرط واتساب). الباقي: اضغط «افتح واتساب» ثم «إرسال» داخل واتساب، وارجع هنا للتالي.", "Automatic sending only reaches customers who messaged the shop in the last 24 hours (a WhatsApp rule). For the rest: tap “Open WhatsApp”, press Send in WhatsApp, then come back for the next one.")}</p>
         <div class="cq-list">${items.map((x, i) => `<div class="cq-row ${x.state}"><b>${esc(x.c.name)}</b><span dir="ltr">${esc(fmtPhone(x.c.phone))}</span>${x.code ? `<span class="inv-tag">${esc(x.code)}</span>` : ""}
           <span class="cq-state">${{ wait: "⏳", auto: `✅ ${DL("تلقائي", "auto")}`, manual: `✓ ${DL("أُرسل", "sent")}`, fail: `📲 ${DL("يدوي", "manual")}`, busy: "…" }[x.state]}</span>
@@ -8885,6 +8887,27 @@
       dlg.querySelector("#cqClose").onclick = () => { dlg.close(); if (currentPage === "loyalty") renderLoyaltyPage(); };
       dlg.querySelector("#cqNext")?.addEventListener("click", () => { const x = items.find((y) => y.state === "wait" || y.state === "fail"); if (x) { openWhatsApp(x.c.phone, x.text, kind === "gift"); mark(x, "manual"); } });
       dlg.querySelectorAll("[data-cq]").forEach((b) => (b.onclick = () => { const x = items[Number(b.dataset.cq)]; openWhatsApp(x.c.phone, x.text, kind === "gift"); mark(x, "manual"); }));
+      dlg.querySelector("#cqTpl")?.addEventListener("click", () => {
+        const todo = items.filter((y) => y.state === "wait" || y.state === "fail");
+        confirmAction(DL(`إرسال القالب «${giftTpl}» لـ ${todo.length} شخص؟ Meta تحاسب على كل مسج.`, `Send the template «${giftTpl}» to ${todo.length} people? Meta charges per message.`), () => { sendTpl(todo); });
+      });
+      const sendTpl = async (todo) => {
+        let why = "";
+        for (const x of todo) {
+          x.state = "busy"; draw();
+          const gc = findCode(x.code) || {}, exp = String(gc.expiresAt || "");
+          const params = [x.c.name || DL("عميلنا العزيز", "dear customer"), String(gc.bonus || ""), String(gc.code || x.code || ""), /^\d{4}-\d{2}-\d{2}$/.test(exp) ? exp.split("-").reverse().join("-") : DL("نهاية العرض", "the end of the offer")];
+          let ok = false;
+          try { const r = await CLOUD.waBot({ action: "template", to: cleanPhone(x.c.phone), name: giftTpl, lang: "ar", params, text: x.text }); ok = !!(r && r.ok); if (!ok && r && (r.detail || r.error)) why = r.detail || r.error; } catch (e) { ok = false; why = (e && e.message) || why; }
+          if (ok) mark(x, "auto"); else { x.state = "fail"; draw(); }
+          // the first three all refused (template not approved yet, no payment method…): stop instead of trying everyone
+          if (todo.indexOf(x) === 2 && !todo.slice(0, 3).some((y) => y.state === "auto")) { todo.slice(3).forEach((y) => { if (y.state === "busy") y.state = "wait"; }); break; }
+          await new Promise((res) => setTimeout(res, 250));
+        }
+        const a = items.filter((x) => x.state === "auto").length;
+        logActivity(`📨 حملة بالقالب ${giftTpl}: وصلت ${a} من ${items.length}`);
+        toast(why && a < items.length ? DL(`وصل ${a} — تعذّر الباقي: ${why}`, `${a} sent — the rest failed: ${why}`) : DL(`✅ أُرسل القالب لـ ${a}`, `✅ Template sent to ${a}`));
+      };
       dlg.querySelector("#cqAuto")?.addEventListener("click", async () => {
         for (const x of items.filter((y) => y.state === "wait")) {
           x.state = "busy"; draw();

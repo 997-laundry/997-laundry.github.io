@@ -717,6 +717,25 @@ export async function handle(req, env, deps) {
     else await D.post("wa_threads", { shop_id: me.shop, phone: to, ...patch }, "return=minimal");
     return json(200, { ok: true, id: wid });
   }
+  // 📨 an approved Meta template (marketing campaigns): reaches customers outside the 24-hour window. The chat keeps the assistant.
+  if (body.action === "template") {
+    const to = String(body.to || "").replace(/\D/g, ""), name = String(body.name || "").trim(), lang = String(body.lang || "ar").trim();
+    const params = Array.isArray(body.params) ? body.params.slice(0, 10).map((x) => String(x == null ? "" : x).replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 200) || "-") : [];
+    if (!/^\d{8,15}$/.test(to) || !/^[a-z0-9_]{1,512}$/.test(name) || !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(lang)) return json(400, { error: "bad request" });
+    if (!["owner", "manager"].includes(me.role)) return json(403, { error: "owner or manager only" });
+    if (!(env.WA_TOKEN && env.WA_PHONE_ID)) return json(503, { error: "whatsapp not configured" });
+    const r = await f(`https://graph.facebook.com/${env.WA_API_VERSION || "v21.0"}/${env.WA_PHONE_ID}/messages`, { method: "POST", headers: { Authorization: `Bearer ${env.WA_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template", template: { name, language: { code: lang }, ...(params.length ? { components: [{ type: "body", parameters: params.map((t) => ({ type: "text", text: t })) }] } : {}) } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return json(502, { error: "send failed", detail: (j.error && (j.error.error_data && j.error.error_data.details || j.error.message)) || `send ${r.status}` });
+    const wid = j.messages && j.messages[0] ? j.messages[0].id : null, now = new Date().toISOString();
+    const shown = String(body.text || `[${name}] ${params.join(" · ")}`).slice(0, 4000);
+    await D.post("wa_messages", { shop_id: me.shop, phone: to, dir: "out", who: "bot", body: shown, wa_id: wid }, "return=minimal").catch(() => {});
+    const ex = (await D.get(`wa_threads?shop_id=eq.${me.shop}&phone=eq.${to}&limit=1`))[0];
+    if (ex) await D.patch(`wa_threads?shop_id=eq.${me.shop}&phone=eq.${to}`, { last_text: shown.slice(0, 200), last_at: now });
+    else await D.post("wa_threads", { shop_id: me.shop, phone: to, last_text: shown.slice(0, 200), last_at: now }, "return=minimal");
+    return json(200, { ok: true, id: wid });
+  }
   return json(400, { error: "unknown action" });
 }
 

@@ -54,7 +54,7 @@ function world(opts = {}) {
     if (url.endsWith("/auth/v1/user")) return opt.headers.Authorization === "Bearer staff-jwt" ? res({ id: "u1" }) : res({}, 401);
     const { table, o } = q(url);
     if (table === "shops") return res([{ id: SHOP }]);
-    if (table === "shop_members") return res(o.user_id === "eq.u1" ? [{ shop_id: SHOP, role: "worker", display_name: "Yaseen" }] : []);
+    if (table === "shop_members") return res(o.user_id === "eq.u1" ? [{ shop_id: SHOP, role: opts.role || "worker", display_name: "Yaseen" }] : []);
     const store = table === "records" ? recs : table === "wa_threads" ? threads : table === "wa_messages" ? msgs : table === "wa_referrals" ? refs : null;
     if (!store) return res({}, 404);
     if (method === "GET") {
@@ -235,6 +235,23 @@ test("staff reply from the system: only signed-in members; sends, stores, and ta
   assert.equal(w.msgs[0].who, "Yaseen"); assert.equal(w.threads[0].mode, "human"); assert.equal(w.threads[0].waiting, false);
   const ping = await (await handle(req("Bearer staff-jwt", { action: "ping" }), ENV, { fetch: w.f })).json();
   assert.deepEqual([ping.whatsapp, ping.signature, ping.verify, ping.ai], [true, true, true, false]);
+});
+
+test("📨 approved template campaign: owner/manager only, sends the template with its values, keeps the assistant on", async () => {
+  const handle = await load();
+  const req = (body) => new Request("https://x/functions/v1/whatsapp-bot", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer staff-jwt" }, body: JSON.stringify(body) });
+  const body = { action: "template", to: "97333111111", name: "gift_offer", lang: "ar", params: ["Ali", "25", "GIFT25", "31-01-2027"], text: "هلا والله Ali 🎁 …" };
+  const ww = world();
+  assert.equal((await handle(req(body), ENV, { fetch: ww.f })).status, 403); // a worker cannot run a campaign
+  assert.equal(ww.sent.length, 0);
+  const w = world({ role: "owner" });
+  assert.equal((await handle(req({ ...body, name: "Bad Name" }), ENV, { fetch: w.f })).status, 400);
+  const r = await handle(req(body), ENV, { fetch: w.f });
+  assert.equal(r.status, 200);
+  assert.equal(w.sent[0].type, "template"); assert.equal(w.sent[0].template.name, "gift_offer"); assert.equal(w.sent[0].template.language.code, "ar");
+  assert.deepEqual(w.sent[0].template.components[0].parameters.map((p) => p.text), ["Ali", "25", "GIFT25", "31-01-2027"]);
+  assert.equal(w.msgs[0].who, "bot"); assert.equal(w.msgs[0].body, "هلا والله Ali 🎁 …");
+  assert.equal(w.threads[0].mode, "bot"); // the assistant still answers when the customer replies with the code
 });
 
 test("a location message becomes a map link the assistant can use as the address", async () => {
