@@ -88,7 +88,20 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   await page.evaluate(() => document.querySelector("#loyAll").click()); await wait(200);
   await page.evaluate(() => document.querySelector('[data-kind="gift"]').click()); await wait(300);
   const promo = (await page.textContent("#quickFormDialog")).replace(/\s+/g, " ");
-  check("promo: free pieces + send the code on WhatsApp + one-tap link", /15 قطعة مجاناً/.test(promo) && /أرسل لنا الكود \*FREE15\*/.test(promo) && /wa\.me\/\d+\?text=FREE15/.test(promo), promo.slice(0, 400));
+  check("promo: free pieces + send the code on WhatsApp + one-tap link", /15 قطعة إضافية مجاناً/.test(promo) && /أرسل لنا الكود \*FREE15\*/.test(promo) && /wa\.me\/\d+\?text=FREE15/.test(promo), promo.slice(0, 400));
+  check("promo: Arabic and English in the same message", /15 FREE extra pieces/.test(promo) && /send us the code \*FREE15\*/.test(promo) && promo.indexOf("هلا والله") < promo.indexOf("Hi "), promo.slice(0, 600));
+  await submit(); await wait(200);
+  await page.evaluate(() => document.querySelector("#cqNext").click()); await wait(200);
+  const sent = await lastWa();
+  check("sent promo ends with the shop signature (no app footer)", /The 997 Laundry team 💙\s*$/.test(sent) && !/github\.io\/app\//.test(sent), sent.slice(-200));
+  /* 5) nobody selected: the gift campaign goes to every customer with a phone */
+  await closeAll(); await nav("loyalty"); await wait(300);
+  await page.evaluate(() => { const b = document.querySelector("#loyAll"); b.click(); }); await wait(200);
+  const selCount = await page.evaluate(() => document.querySelectorAll("[data-loy-sel]:checked, .loy-row.sel").length);
+  if (selCount) { await page.evaluate(() => document.querySelector("#loyAll").click()); await wait(200); }
+  await page.evaluate(() => document.querySelector('[data-kind="gift"]').click()); await wait(300);
+  const title = await page.textContent("#quickFormDialog h3, #quickFormDialog .modal-header");
+  check("gift campaign with no selection = all customers", /— 3 /.test(title), title);
   check("no page errors", errors.length === 0, errors.join(" | "));
   await browser.close();
   console.log(failures ? `\n${failures} FAILED` : "\nALL WHATSAPP GIFT-CODE CHECKS PASSED");

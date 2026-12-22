@@ -6033,8 +6033,8 @@ root.toQR997 = exports.toQR;
     return `${t.replace(/\s+$/, "")}\n\n${appFooter(c, L)}`;
   }
   window.appLinkFor997 = (id) => appLinkFor(customers.find((c) => c.id === id));
-  function openWhatsApp(phone, text) {
-    if (text) text = withAppFooter(customerByPhone(phone), text);
+  function openWhatsApp(phone, text, noFooter) {
+    if (text && !noFooter) text = withAppFooter(customerByPhone(phone), text);
     if (!validPhone(phone)) { toast(lang !== "ar" ? "This customer has no valid phone number — add it in the customer file first" : "لا يوجد رقم هاتف صحيح لهذا العميل — أضفه في ملف العميل أولاً"); return; }
     // api.whatsapp.com/send (وليس wa.me): رابط wa.me يحوّل الرموز التعبيرية إلى «�» على بعض أجهزة أندرويد
     const url = `https://api.whatsapp.com/send?phone=${cleanPhone(phone)}&text=${encodeURIComponent(text)}`;
@@ -13555,16 +13555,18 @@ root.toQR997 = exports.toQR;
       ? `Hi ${n} 👋\nWe've missed you at 997 Laundry! 💙\n${opt.code ? `Welcome back with ${opt.pct}% off your next order — code *${opt.code}* (until ${opt.until}) 🎁\n` : ""}We can also collect from your home — just reply here 🚚\n${SIG}`
       : `هلا والله ${n} 👋\nوحشتنا في مغسلة 997! 💙\n${opt.code ? `ترجع لنا بخصم ${opt.pct}% على طلبك الجاي — الكود *${opt.code}* (لين ${opt.until}) 🎁\n` : ""}ونقدر نستلم ملابسك من البيت بعد — بس رد علينا هنا 🚚\n${SIG}`;
     if (kind === "gift") {
+      // one message, Arabic then English (the customer reads whichever they like)
       const gc = findCode(opt.code) || { code: opt.code || "GIFT", bonus: 10, pkgIds: [] };
       const defs = settings.packageDefs.filter((d) => !d.private && (!(gc.pkgIds || []).length || gc.pkgIds.includes(d.id)));
       const cheap = defs.slice().sort((a, b) => a.price - b.price)[0];
       const shopWa = cleanPhone((loadProfile() || {}).whatsapp || "") || "97339599902";
       const tap = `https://wa.me/${shopWa}?text=${encodeURIComponent(gc.code)}`;
-      const names = defs.length && (gc.pkgIds || []).length ? defs.map((d) => d.name).join(en ? ", " : "، ") : "";
-      const until = gc.expiresAt ? (en ? `\n⏳ Valid until ${gc.expiresAt}` : `\n⏳ العرض لين ${gc.expiresAt}`) : "";
-      return en
-        ? `Hi ${n} 🎁\nA gift from 997 Laundry, just for you: *${gc.bonus} FREE extra pieces* with ${names ? `our ${names} package${defs.length > 1 ? "s" : ""}` : "any of our packages"}! ✨\n\n👈 Simply send us the code *${gc.code}* here on WhatsApp — it's activated for you instantly ✅\n(or one tap: ${tap})${until}\n\n🧺 Packages from ${cheap ? money(cheap.price) : ""} · 🚚 we collect from your home and deliver back\n${SIG}`
-        : `هلا والله ${n} 🎁\nهدية من مغسلة 997 لك: *${gc.bonus} قطعة مجاناً* زيادة على ${names ? `باقة ${names}` : "أي باقة من باقاتنا"}! ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅\n(أو بضغطة: ${tap})${until}\n\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك\nالكوي علينا والكشخة عليك 😎\n${SIG}`;
+      const allWi = defs.length && defs.every((d) => d.serviceType === "washiron"), allIron = defs.length && defs.every((d) => d.serviceType === "iron");
+      const pkAr = !(gc.pkgIds || []).length ? "أي باقة من باقاتنا" : allWi ? "أي باقة من باقات الغسيل والكوي" : allIron ? "أي باقة من باقات الكوي" : `باقة ${defs.map((d) => d.name).join("، ")}`;
+      const pkEn = !(gc.pkgIds || []).length ? "any of our packages" : allWi ? "any Wash & Iron package" : allIron ? "any Iron package" : `our ${defs.map((d) => d.name).join(", ")} package${defs.length > 1 ? "s" : ""}`;
+      const ar = `${n ? `هلا والله ${n}` : "هلا والله"} 🎁\nيسعدنا في مغسلة 997 نهديك *${gc.bonus} قطعة إضافية مجاناً* عند حجز ${pkAr} ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅${gc.expiresAt ? `\n⏳ العرض لين ${gc.expiresAt}` : ""}\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك\nالكوي علينا والكشخة عليك 😎`;
+      const enT = `${n ? `Hi ${n}` : "Hi"} 🎁\nWe'd love to gift you *${gc.bonus} FREE extra pieces* when you book ${pkEn} at 997 Laundry ✨\n\n👈 Just send us the code *${gc.code}* here on WhatsApp — it's activated instantly ✅${gc.expiresAt ? `\n⏳ Valid until ${gc.expiresAt}` : ""}\n🧺 Packages from ${cheap ? `${Number(cheap.price).toFixed(3)} BHD` : ""} · 🚚 home pickup & delivery`;
+      return `${ar}\n\n━━━━━━━━━━\n\n${enT}\n\n📲 ${tap}\n${SIGN.ar} · ${SIGN.en}`;
     }
     if (kind === "custom") return String(opt.text || "").replace(/\{(name|الاسم)\}/g, n).replace(/\{(points|النقاط)\}/g, fmtPts(st.points)).replace(/\{(owed|المتبقي)\}/g, money(st.owed)).replace(/\{(tier|الفئة)\}/g, tierLabel(st)) + `\n${SIG}`;
     return "";
@@ -13584,10 +13586,21 @@ root.toQR997 = exports.toQR;
     app: { ic: "📱", ar: "تعريف بالتطبيق والنقاط", en: "Our app & points" }, urgent: { ic: "⚡", ar: "توصيل مستعجل", en: "Urgent delivery" },
     winback: { ic: "👋", ar: "اشتقنا لك", en: "We miss you" }, gift: { ic: "🎁", ar: "كود قطع مجانية", en: "Free-pieces code" }, custom: { ic: "✏️", ar: "رسالة مخصصة", en: "Custom message" },
   };
-  function startCampaign(kind) {
+  async function startCampaign(kind) {
     if (!can("campaigns")) { denied(); return; }
-    const st = loyCompute(true), ids = [...loySel].filter((id) => customers.some((c) => c.id === id && c.phone));
+    const st = loyCompute(true);
+    // 🎁 a gift-code campaign with nobody selected goes to every customer with a phone
+    const ids = (kind === "gift" && !loySel.size ? customers.map((c) => c.id) : [...loySel]).filter((id) => customers.some((c) => c.id === id && c.phone));
     let list = ids.map((id) => ({ c: customers.find((x) => x.id === id), st: st[id] })).filter((x) => x.c && x.st);
+    // 📱 + people who wrote to the shop on WhatsApp but have no customer file yet
+    let waExtra = [];
+    if (kind === "gift" && cloudOn() && CLOUD.waThreads) {
+      const r = await CLOUD.waThreads().catch(() => ({}));
+      const known = new Set(customers.map((c) => cleanPhone(c.phone).slice(-8)).filter(Boolean));
+      const seen = new Set();
+      waExtra = (r && r.rows ? r.rows : []).filter((t) => { const k = String(t.phone || "").replace(/\D/g, "").slice(-8); if (k.length < 8 || known.has(k) || seen.has(k)) return false; seen.add(k); return true; })
+        .map((t) => ({ c: { id: `wa:${t.phone}`, name: String(t.name || "").trim().slice(0, 40), phone: String(t.phone), waOnly: true }, st: { points: 0, pointsValue: 0 } }));
+    }
     if (kind === "due") list = list.filter((x) => dueReminderData(x.c).total > 0);
     if (!list.length) { toast(kind === "due" ? DL("لا يوجد بين المختارين من عليه مبلغ متبقي", "None of the selected customers owes money") : DL("اختر عميلاً واحداً على الأقل (له رقم جوال)", "Select at least one customer with a phone number")); return; }
     const meta = KIND_META[kind], days = [7, 14, 30];
@@ -13602,6 +13615,7 @@ root.toQR997 = exports.toQR;
     if (kind === "gift") {
       if (!giftCodes.length) { toast(DL("أنشئ كود هدية باقات أولاً: الإعدادات ← الباقات ← «🎁 كود هدية باقات»", "Create a gift package code first: Settings → Packages → «🎁 Gift package code»")); return; }
       fields.push({ id: "code", label: DL("الكود", "Code"), type: "select", value: (giftCodes.find((c) => c.autoWa !== false) || giftCodes[0]).code, options: giftCodes.map((c) => ({ value: c.code, label: `${c.code} — ${codeDesc(c)}` })) });
+      if (waExtra.length) fields.push({ id: "wa", label: DL(`📱 محادثات واتساب بدون ملف عميل (${waExtra.length})`, `📱 WhatsApp chats without a customer file (${waExtra.length})`), type: "select", value: "yes", options: [{ value: "yes", label: DL("ضمّهم للحملة", "Include them") }, { value: "no", label: DL("العملاء المسجّلين فقط", "Registered customers only") }] });
     }
     if (kind === "custom") fields.push({ id: "text", label: DL("نص الرسالة — استخدم {الاسم} {النقاط} {المتبقي} {الفئة}", "Message — use {name} {points} {owed} {tier}"), type: "textarea", value: DL("هلا والله {الاسم} 🌷\n", "Hi {name} 🌷\n") });
     const sample = list[0];
@@ -13613,13 +13627,15 @@ root.toQR997 = exports.toQR;
         if (kind === "custom" && String(v.text || "").replace(/\{[^}]*\}/g, "").trim().length < 3) { toast(DL("اكتب نص الرسالة", "Write the message")); return false; }
         const until = v.days ? FIN.addDays(todayStr(), Number(v.days)) : "";
         const label = `${DL(meta.ar, meta.en)} ${todayStr()}`;
-        const items = list.map((x) => {
+        const items = (kind === "gift" && v.wa !== "no" ? list.concat(waExtra) : list).map((x) => {
           let opt = { text: v.text, code: kind === "gift" ? v.code : "" };
           if (kind === "offer" || kind === "winback") {
             const pct = v.pct === "tier" ? x.st.tierDiscount || 5 : Number(v.pct);
             opt = { pct, until, code: personalCode(x.c, pct, until, label) };
           }
-          return { ...x, text: withAppFooter(x.c, campaignText(kind, x.c, x.st, opt)), code: opt.code || "", state: "wait" };
+          // the gift message ends with the shop signature (no app footer), so it never pauses the assistant in that chat
+          const body = campaignText(kind, x.c, x.st, opt);
+          return { ...x, text: kind === "gift" ? body : withAppFooter(x.c, body), code: opt.code || "", state: "wait" };
         });
         if (kind === "offer" || kind === "winback") save(KEYS.settings, settings);
         logActivity(`📣 حملة «${DL(meta.ar, meta.en)}» — ${items.length} عميل${kind === "offer" || kind === "winback" ? ` — أكواد شخصية: ${items.map((x) => `${x.code} (${x.c.name})`).join("، ")}` : ""}`);
@@ -13653,8 +13669,8 @@ root.toQR997 = exports.toQR;
           ${x.state !== "auto" ? `<button type="button" class="mini-btn" data-cq="${i}">📲</button>` : ""}</div>`).join("")}</div>
       </div>`;
       dlg.querySelector("#cqClose").onclick = () => { dlg.close(); if (currentPage === "loyalty") renderLoyaltyPage(); };
-      dlg.querySelector("#cqNext")?.addEventListener("click", () => { const x = items.find((y) => y.state === "wait" || y.state === "fail"); if (x) { openWhatsApp(x.c.phone, x.text); mark(x, "manual"); } });
-      dlg.querySelectorAll("[data-cq]").forEach((b) => (b.onclick = () => { const x = items[Number(b.dataset.cq)]; openWhatsApp(x.c.phone, x.text); mark(x, "manual"); }));
+      dlg.querySelector("#cqNext")?.addEventListener("click", () => { const x = items.find((y) => y.state === "wait" || y.state === "fail"); if (x) { openWhatsApp(x.c.phone, x.text, kind === "gift"); mark(x, "manual"); } });
+      dlg.querySelectorAll("[data-cq]").forEach((b) => (b.onclick = () => { const x = items[Number(b.dataset.cq)]; openWhatsApp(x.c.phone, x.text, kind === "gift"); mark(x, "manual"); }));
       dlg.querySelector("#cqAuto")?.addEventListener("click", async () => {
         for (const x of items.filter((y) => y.state === "wait")) {
           x.state = "busy"; draw();
