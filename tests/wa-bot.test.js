@@ -509,7 +509,9 @@ test("🎉 offers: the live offer (and one starting soon) reach the assistant wi
   assert.match(k, /«عرض العيد الوطني» \(National Day\): 16 قطعة مجاناً إضافية مع أي باقة غسيل وكوي أو كوي فقط — على الباقات المشتراة خلال فترة العرض — ساري الحين لين/);
   assert.match(k, /Package 50ps: .*🎉 الحين ضمن «عرض العيد الوطني»: \+16 قطعة مجاناً = 66 قطعة بنفس السعر/);
   assert.match(k, /«عرض رمضان»: خصم 10% على باقات الكوي فقط — يبدأ .* لم يبدأ بعد/);
-  assert.doesNotMatch(k, /عرض قديم|عرض موقوف|عرض بعيد/);
+  assert.doesNotMatch(k, /عرض موقوف|عرض بعيد/);
+  assert.doesNotMatch(k.split("عروض انتهت")[0], /عرض قديم/, "an ended offer is never offered as current");
+  assert.match(k, /عروض انتهت \(لا تعرضها.*«عرض قديم» انتهى/, "…but the assistant knows it ended, to answer customers who ask about it");
   assert.doesNotMatch(k, /B-spc/); // a private package never gets a public offer line
   assert.match(ai.calls[0].system[0].text, /العروض الحالية» عرض ساري أو قادم فاذكره أولاً/);
 });
@@ -586,4 +588,45 @@ test("⚡ urgent pickup from WhatsApp is filed as urgent for staff", async () =>
   const req = w.recs.find((r) => r.collection === "suspended_orders");
   assert.ok(req && req.data.urgent === true); assert.match(req.data.notes, /⚡ مستعجل/);
   assert.ok(ai.calls[0].tools.find((t) => t.name === "request_pickup").input_schema.properties.urgent);
+});
+
+// ---------- ads: PKG-style codes, no double welcome, customer source; offers ending today ----------
+test("ad code: «PKG50-A» from the post is saved as the ad code (any case); plain text and order numbers save nothing", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("أبشر")]);
+  await handle(hook(inbound("97333555555", "أبي باقة غسيل وكوي 50 قطعة – PKG50-A")), ENV, { fetch: w.f, ai });
+  await handle(hook(inbound("97333666666", "ابي العرض pkg100")), ENV, { fetch: w.f, ai });
+  await handle(hook(inbound("97333555555", "PKG وين طلبي #00008 APKG50")), ENV, { fetch: w.f, ai });
+  assert.deepEqual(w.refs.map((r) => r.ad_code), ["PKG50-A", "PKG100"]);
+});
+
+test("first message from an ad: no second welcome and no language buttons (Meta already greeted); a normal first contact still gets them", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("باقة 50 قطعة بـ 16.900 د.ب 👌 تبينا نستلم اليوم؟")]);
+  await handle(hook(inbound("97333555555", "أبي باقة غسيل وكوي 50 قطعة – PKG50-A")), ENV, { fetch: w.f, ai });
+  assert.equal(w.buttons.length, 0, "no language buttons after Meta's welcome");
+  assert.equal(w.sent.length, 1, "one reply only");
+  const ctx = JSON.stringify(ai.calls[0].messages[ai.calls[0].messages.length - 1].content);
+  assert.match(ctx, /جاء من إعلاننا.*لا ترحّب/);
+  await handle(hook(inbound("97333777777", "Hi", { referral: { source_type: "ad", source_id: "120253077244010455" } })), ENV, { fetch: w.f, ai });
+  assert.equal(w.buttons.length, 0, "Meta referral counts as an ad too");
+  await handle(hook(inbound("97333888888", "هلا")), ENV, { fetch: w.f, ai });
+  assert.equal(w.buttons.length, 1, "an ordinary new chat keeps the language choice");
+  assert.doesNotMatch(JSON.stringify(ai.calls[ai.calls.length - 1].messages), /جاء من إعلاننا/);
+});
+
+test("a new customer booked by the assistant after an ad gets the ad as their source in the customer file", async () => {
+  const handle = await load(), w = world();
+  const ai = fakeAI([text("أبشر 👌"), tool("request_pickup", { customer_name: "Noor", area: "الرفاع", address: "مجمع 905", day: "tomorrow", slot: "evening", deliver_back: true, urgent: false, notes: "" }), text("وصل طلبك للمحل")]);
+  await handle(hook(inbound("97333555555", "أبي باقة غسيل وكوي 50 قطعة – PKG50-A")), ENV, { fetch: w.f, ai });
+  await handle(hook(inbound("97333555555", "ايه ثبت")), ENV, { fetch: w.f, ai });
+  const c = w.recs.find((r) => r.collection === "customers" && r.data.phone === "97333555555").data;
+  assert.equal(c.adSource, "إعلان Meta – PKG50-A");
+  assert.match(c.notes, /المصدر: إعلان Meta – PKG50-A/);
+});
+
+test("🎉 an offer whose last day is today is announced as ending today", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("هلا")]);
+  const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  w.recs[0].data.offers = [{ id: "a", title: "عرض العيد الوطني", kind: "bonus", value: 16, scope: "all", from: "2026-01-01", to: today, active: true }];
+  await handle(hook(inbound("97333111111", "عندكم عروض؟")), ENV, { fetch: w.f, ai });
+  assert.match(ai.calls[0].system[1].text, /«عرض العيد الوطني».*اليوم آخر يوم للعرض/);
 });

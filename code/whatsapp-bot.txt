@@ -92,14 +92,16 @@ const arDay = (ymd) => (ymd ? `${Number(ymd.slice(8, 10))} ${AR_MONTHS[Number(ym
 function shopOffers(settings, day) {
   const ok = (settings.offers || []).filter((o) => o && o.active !== false && o.title && (!o.to || day <= o.to));
   const soonLimit = new Date(new Date(day + "T12:00:00Z").getTime() + 14 * 864e5).toISOString().slice(0, 10);
-  return { live: ok.filter((o) => !o.from || o.from <= day), soon: ok.filter((o) => o.from && o.from > day && o.from <= soonLimit) };
+  const since = new Date(new Date(day + "T12:00:00Z").getTime() - 14 * 864e5).toISOString().slice(0, 10);
+  const ended = (settings.offers || []).filter((o) => o && o.title && o.to && o.to < day && o.to >= since);
+  return { live: ok.filter((o) => !o.from || o.from <= day), soon: ok.filter((o) => o.from && o.from > day && o.from <= soonLimit), ended };
 }
 const offerFits = (o, p) => !p.private && (o.kind === "bonus" || o.kind === "discount") && Number(o.value) > 0 && (!o.scope || o.scope === "all" || o.scope === p.serviceType);
 const offerWhat = (o) => (o.kind === "bonus" ? `${o.value} قطعة مجاناً إضافية مع ${o.scope === "iron" ? "أي باقة كوي فقط" : o.scope === "washiron" ? "أي باقة غسيل وكوي" : "أي باقة غسيل وكوي أو كوي فقط"}` : o.kind === "discount" ? `خصم ${o.value}% على ${o.scope === "iron" ? "باقات الكوي فقط" : o.scope === "washiron" ? "باقات الغسيل والكوي" : "كل الباقات"}` : "");
 function offerLines(settings) {
   const day = bhNow().date, { live, soon } = shopOffers(settings, day);
   const line = (o, when) => `- «${o.title}»${o.titleEn ? ` (${o.titleEn})` : ""}: ${[offerWhat(o), o.details].filter(Boolean).join(" — ")} — ${when}`;
-  return [...live.map((o) => line(o, `ساري الحين${o.to ? ` لين ${arDay(o.to)} (آخر يوم)` : ""}`)), ...soon.map((o) => line(o, `يبدأ ${arDay(o.from)}${o.to ? ` وينتهي ${arDay(o.to)}` : ""} — لم يبدأ بعد`))];
+  return [...live.map((o) => line(o, o.to === day ? `ساري — اليوم آخر يوم للعرض (${arDay(o.to)})! شجّع العميل يلحق عليه اليوم` : `ساري الحين${o.to ? ` لين ${arDay(o.to)} (آخر يوم)` : ""}`)), ...soon.map((o) => line(o, `يبدأ ${arDay(o.from)}${o.to ? ` وينتهي ${arDay(o.to)}` : ""} — لم يبدأ بعد`))];
 }
 
 function knowledge(settings, profile, garments) {
@@ -135,6 +137,7 @@ function knowledge(settings, profile, garments) {
     `الدفع: نقداً، بطاقة، Benefit Pay، تحويل بنكي`,
     `مدة التجهيز العادية: ${settings.normalHours || 24} ساعة — المستعجل: ${settings.urgentHours || 6} ساعات (رسوم إضافية حسب الصنف)`,
     `\nالأسعار (د.ب للقطعة):\n${lines.join("\n") || "- (لا توجد أسعار مسجلة)"}`,
+    (() => { const e = shopOffers(settings, bhNow().date).ended; return e.length ? `\nعروض انتهت (لا تعرضها ولا تطبّق أسعارها — إذا سأل عنها العميل أو جاء من إعلانها قل بلطف إنها انتهت في تاريخها واعرض عليه الباقات والعروض الحالية): ${e.map((o) => `«${o.title}» انتهى ${arDay(o.to)}`).join("، ")}` : ""; })(),
     offers.length ? `\n🎉 العروض الحالية (المصدر الوحيد للعروض — إذا سأل العميل عن العروض أو العرض أو الإعلان ابدأ بها هي أولاً وبتواريخها):\n${offers.join("\n")}` : `\nالعروض الحالية: لا يوجد عرض خاص حالياً غير الباقات.`,
     `\nالباقات المسبقة الدفع (اعرض هذه فقط — لا تذكر أي باقة أو عرض خاص غير موجود في هذه القائمة):\n${pk.join("\n") || "- لا توجد باقات حالياً"}`,
     heavy.length ? `أوزان القطع في الباقات: ${heavy.join("، ")}. الأصناف الأخرى = قطعة واحدة.` : "",
@@ -212,6 +215,15 @@ const TOOLS = [
 const LOGIN_CODE = /997[-\s]?\d{6}/;
 // ad code in a prefilled first message, e.g. "#AD-NAT16" (one per ad; the ad's name in Meta carries the same code)
 const AD_CODE = /#AD[-_ ]?([A-Za-z0-9]{2,12})\b/i;
+// the code printed in a post / ad name, e.g. "PKG50-A" (package 50 pieces, version A) — saved as the ad code too
+const PKG_CODE = /(?:^|[^A-Za-z0-9])(PKG\d{2,3}(?:-[A-Za-z0-9]{1,3})?)(?![A-Za-z0-9])/i;
+const adCodeIn = (t) => { const m = String(t || "").match(AD_CODE) || String(t || "").match(PKG_CODE); return m ? m[1].toUpperCase() : ""; };
+// where a new customer came from: the latest ad evidence saved for this phone (Meta referral or a typed code)
+async function adSourceOf(D, shop, phone) {
+  const r = (await D.get(`wa_referrals?shop_id=eq.${shop}&phone=eq.${phone}&order=at.desc&limit=1`).catch(() => []))[0];
+  if (!r) return "";
+  return `إعلان Meta${r.ad_code ? ` – ${r.ad_code}` : r.headline ? ` – ${String(r.headline).slice(0, 60)}` : r.source_id ? ` – ${r.source_id}` : ""}`;
+}
 // "دخول" / "login" etc. sent alone: the customer wants into the customer app — answered with a personal one-tap link
 const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
 // one-tap sign-in link for the customer app, signed with customer-api's secret (customer-api "link_login" checks it, 30 min, once)
@@ -269,7 +281,8 @@ async function runTool(name, input, ctx) {
     if (!c) {
       const name = String(input.customer_name || "").trim() || thread.name || "";
       if (!name) return { ok: false, error: "Ask for the customer's name first." };
-      c = { id: uid(), name, phone, area: input.area || "", address: input.address || "", notes: "أُضيف عبر واتساب", balance: 0, openingBalance: 0, createdAt: new Date().toISOString(), source: "whatsapp" };
+      const adSource = await adSourceOf(D, shop, phone);
+      c = { id: uid(), name, phone, area: input.area || "", address: input.address || "", notes: `أُضيف عبر واتساب${adSource ? ` — المصدر: ${adSource}` : ""}`, balance: 0, openingBalance: 0, createdAt: new Date().toISOString(), source: "whatsapp", ...(adSource ? { adSource } : {}) };
       await D.post("records", { shop_id: shop, collection: "customers", record_id: c.id, data: c }, "return=minimal");
       ctx.cust = c;
     }
@@ -435,10 +448,10 @@ async function handleValue(env, deps, value) {
     catch (e) { if (e.status === 409) continue; throw e; }
     // 📣 ad evidence for the Meta ads report: Meta's referral (click-to-WhatsApp ad or post) and/or an ad code typed in
     // the message (#AD-XXXX). Saved even when the assistant is switched off; never blocks the reply if it fails.
-    const ref = m.referral && typeof m.referral === "object" ? m.referral : null, adCode = (String(text).match(AD_CODE) || [])[1];
+    const ref = m.referral && typeof m.referral === "object" ? m.referral : null, adCode = adCodeIn(text);
     if (ref || adCode) {
       const cut = (v, n) => (v === undefined || v === null || v === "" ? null : String(v).slice(0, n));
-      await D.post("wa_referrals", { shop_id: shop, phone, wa_id: m.id || null, source_type: ref ? cut(ref.source_type, 20) : null, source_id: ref ? cut(ref.source_id, 64) : null, source_url: ref ? cut(ref.source_url, 500) : null, ctwa_clid: ref ? cut(ref.ctwa_clid, 500) : null, headline: ref ? cut(ref.headline, 300) : null, ad_code: adCode ? adCode.toUpperCase() : null }, "return=minimal")
+      await D.post("wa_referrals", { shop_id: shop, phone, wa_id: m.id || null, source_type: ref ? cut(ref.source_type, 20) : null, source_id: ref ? cut(ref.source_id, 64) : null, source_url: ref ? cut(ref.source_url, 500) : null, ctwa_clid: ref ? cut(ref.ctwa_clid, 500) : null, headline: ref ? cut(ref.headline, 300) : null, ad_code: adCode || null }, "return=minimal")
         .catch((e) => console.error("referral", e && e.message));
     }
     const custs = await records(D, shop, "customers", `&data->>phone=eq.${phone}&limit=1`);
@@ -484,6 +497,7 @@ async function handleValue(env, deps, value) {
       resumedAfterHandoff = !staffActive && !backToBot;
       await D.patch(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}`, { mode: "bot" }); // the chat stays flagged for staff (waiting)
     }
+    const fromAd = !ex && !!(ref || adCode); // first message of a new chat that came from an ad / a post code
     const ctx = { D, shop, phone, cust, thread, settings, text, patch: null, note: null, flag: null };
     let reply = "";
     if (media) {
@@ -512,7 +526,7 @@ async function handleValue(env, deps, value) {
       const n0 = bhNow();
       const who = cust ? `العميل مسجّل: ${cust.name}${cust.area ? " — " + cust.area : ""}${cust.address ? " — " + cust.address : ""}.` : `عميل جديد غير مسجّل${thread && thread.name ? ` (اسمه في واتساب: ${thread.name})` : ""}.`;
       // context for this turn rides inside the customer's last message (works on every model; no system-role message)
-      const ctxText = `[سياق من النظام — ليس من العميل] الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
+      const ctxText = `[سياق من النظام — ليس من العميل] الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
       const last = msgs[msgs.length - 1];
       if (last && last.role === "user") last.content = [{ type: "text", text: ctxText }, ...(typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content)];
       else msgs.push({ role: "user", content: ctxText });
@@ -546,7 +560,7 @@ async function handleValue(env, deps, value) {
         const wid = await waText(env, f, phone, reply);
         await D.post("wa_messages", { shop_id: shop, phone, dir: "out", who: "bot", body: reply.slice(0, 4000), wa_id: wid }, "return=minimal");
         // first contact: offer the language choice as two buttons
-        if (!ex && deps.ai) {
+        if (!ex && deps.ai && !fromAd) {
           try {
             const bid = await waButtons(env, f, phone, "🌐 تبي نكمل بأي لغة؟\nWhich language would you like?", [["lang_ar", "العربية"], ["lang_en", "English"]]);
             await D.post("wa_messages", { shop_id: shop, phone, dir: "out", who: "bot", body: "🌐 العربية / English", wa_id: bid }, "return=minimal");
