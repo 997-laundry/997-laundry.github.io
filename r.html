@@ -74,6 +74,8 @@
     ["stock_moves", "l997_stock_moves", "list", { keepRemoved: true }], ["closures", "l997_closures", "list"],
     // جلسات الدخول (جهاز/مستخدم/آخر نشاط) — صفحة الأمان + إبطال جلسة عن بُعد (supabase/security.sql)
     ["sessions", "l997_sessions", "list"],
+    // 🎁 أكواد الهدية التي أرسلها العملاء على واتساب (يضيفها المساعد، ويطبّقها النظام على باقة العميل)
+    ["gift_claims", "l997_gift_claims", "list"],
   ].map(([name, key, type, o]) => ({ name, key, type, local: [], defaults: {}, keepRemoved: false, ...(o || {}) }));
   const byKey = {}, byName = {};
   COLLECTIONS.forEach((c) => { byKey[c.key] = c; byName[c.name] = c; });

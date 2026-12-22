@@ -633,8 +633,8 @@ test("🎉 an offer whose last day is today is announced as ending today", async
 
 test("🎁 gift package code sent by the customer: checked against the real codes, Claude is told what it gives, staff get a note, a pickup carries it", async () => {
   const handle = await load(), w = world();
-  w.settings.discountCodes.push({ code: "GIFT15", type: "pkgbonus", bonus: 15, pkgIds: ["p50"], scope: "all", oncePerCustomer: true, active: true },
-    { code: "OLD10", type: "pkgbonus", bonus: 10, pkgIds: [], scope: "all", active: true, expiresAt: "2020-01-01" });
+  w.settings.discountCodes.push({ code: "GIFT15", type: "pkgbonus", bonus: 15, pkgIds: ["p50"], scope: "all", oncePerCustomer: true, active: true, autoWa: false },
+    { code: "OLD10", type: "pkgbonus", bonus: 10, pkgIds: [], scope: "all", active: true, expiresAt: "2020-01-01", autoWa: false });
   const ai = fakeAI([text("مبروك 🎉 الكود صالح"), tool("request_pickup", { customer_name: "", area: "الرفاع", address: "بيت 1", day: "tomorrow", slot: "morning", deliver_back: true, urgent: false, notes: "" }), text("أبشر")]);
   await handle(hook(inbound("97333111111", "عندي كود gift15")), ENV, { fetch: w.f, ai });
   const ctx = JSON.stringify(ai.calls[0].messages[ai.calls[0].messages.length - 1].content);
@@ -654,4 +654,38 @@ test("🎁 gift package code sent by the customer: checked against the real code
   assert.match(JSON.stringify(ai2.calls[1].messages), /OLD10 لكنه غير صالح \(انتهت صلاحيته/);
   await handle(hook(inbound("97333222222", "وين طلبي ABC 00008")), ENV, { fetch: w.f, ai: ai2 });
   assert.doesNotMatch(JSON.stringify(ai2.calls[2].messages[ai2.calls[2].messages.length - 1]), /كود الهدية/);
+});
+
+test("⚡ gift code with WhatsApp activation: activated at once for anyone who sends it (even with the assistant off), claim saved, no duplicates", async () => {
+  const handle = await load(), w = world();
+  w.settings.waBot = { ...(w.settings.waBot || {}), enabled: false };
+  w.settings.discountCodes.push({ code: "FREE15", type: "pkgbonus", bonus: 15, pkgIds: ["p50"], scope: "all", oncePerCustomer: true, active: true, autoWa: true, maxUses: 2 });
+  const ai = fakeAI([text("x")]);
+  // known customer with no package: claim kept for the next package
+  await handle(hook(inbound("97333111111", "free15")), ENV, { fetch: w.f, ai });
+  let claims = w.recs.filter((r) => r.collection === "gift_claims");
+  assert.equal(claims.length, 1); assert.equal(claims[0].data.customerId, "c1"); assert.equal(claims[0].data.bonus, 15); assert.equal(claims[0].data.status, "new");
+  const m1 = w.sent[w.sent.length - 1].text.body;
+  assert.match(m1, /تم تفعيل الكود FREE15/); assert.match(m1, /15 قطعة مجاناً/); assert.match(m1, /Package 50ps.*تصير 65 قطعة/); assert.doesNotMatch(m1, /B-spc/);
+  assert.equal(ai.calls.length, 0, "no AI needed");
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /FREE15 تفعّل/.test(m.body)));
+  // sent again: not claimed twice
+  await handle(hook(inbound("97333111111", "FREE15")), ENV, { fetch: w.f, ai });
+  assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 1);
+  assert.match(w.sent[w.sent.length - 1].text.body, /مفعّل لك من قبل/);
+  // a new number: customer created, running-package wording not used
+  await handle(hook(inbound("97336000000", "عندي كود FREE15")), ENV, { fetch: w.f, ai });
+  const nc = w.recs.find((r) => r.collection === "customers" && r.data.phone === "97336000000");
+  assert.ok(nc, "new customer created");
+  assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 2);
+  // max uses reached
+  await handle(hook(inbound("97333222222", "FREE15")), ENV, { fetch: w.f, ai });
+  assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 2);
+  assert.match(w.sent[w.sent.length - 1].text.body, /خلصت الكمية/);
+  // customer with a running package that fits: told the pieces were added to it
+  const w2 = world();
+  w2.settings.discountCodes.push({ code: "FREE15", type: "pkgbonus", bonus: 15, pkgIds: [], scope: "all", active: true });
+  w2.recs.push({ shop_id: SHOP, deleted: false, collection: "customer_packages", record_id: "cpA", data: { id: "cpA", customerId: "c1", defId: "p50", name: "Package 50ps", remainingPieces: 20, totalPieces: 50 } });
+  await handle(hook(inbound("97333111111", "FREE15")), ENV, { fetch: w2.f, ai: fakeAI([text("x")]) });
+  assert.match(w2.sent[w2.sent.length - 1].text.body, /على باقتك «Package 50ps» — رصيدك صار 35 قطعة/);
 });

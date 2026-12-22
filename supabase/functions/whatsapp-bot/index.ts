@@ -236,18 +236,61 @@ async function giftCodeIn(D, shop, settings, text, cust) {
   const today = bhNow().date;
   let problem = c.active === false ? "off" : c.expiresAt && c.expiresAt < today ? "expired" : "";
   if (!problem && c.scope === "customers" && !(cust && (c.customerIds || []).includes(cust.id))) problem = "not_for_you";
-  if (!problem && (Number(c.maxUses) > 0 || (cust && c.oncePerCustomer !== false))) {
-    const used = await records(D, shop, "customer_packages", `&data->>bonusCode=eq.${enc(c.code)}`).catch(() => []);
-    if (Number(c.maxUses) > 0 && used.length >= Number(c.maxUses)) problem = "used_up";
-    else if (cust && c.oncePerCustomer !== false && used.some((p) => p.customerId === cust.id)) problem = "used_by_you";
+  if (!problem && (Number(c.maxUses) > 0 || cust)) {
+    // uses = packages sold with the code (not from a WhatsApp claim) + codes claimed on WhatsApp
+    const sold = (await records(D, shop, "customer_packages", `&data->>bonusCode=eq.${enc(c.code)}`).catch(() => [])).filter((p) => !p.claimId);
+    const claims = (await records(D, shop, "gift_claims", `&data->>code=eq.${enc(c.code)}`).catch(() => [])).filter((g) => g.status !== "void");
+    const mineClaimed = cust ? claims.some((g) => g.customerId === cust.id) : false;
+    if (cust && mineClaimed) problem = "claimed";
+    else if (Number(c.maxUses) > 0 && sold.length + claims.length >= Number(c.maxUses)) problem = "used_up";
+    else if (cust && c.oncePerCustomer !== false && sold.some((p) => p.customerId === cust.id)) problem = "used_by_you";
   }
   const defs = (settings.packageDefs || []).filter((d) => !(c.pkgIds || []).length ? !d.private : (c.pkgIds || []).includes(d.id));
   const shown = defs.filter((d) => !d.private).map((d) => `${d.name} (${d.pieceCount} قطعة بـ ${bd(d.price)} ← تصير ${Number(d.pieceCount) + Math.floor(Number(c.bonus) || 0)} قطعة)`);
-  return { code: String(c.code).toUpperCase(), bonus: Math.floor(Number(c.bonus) || 0), problem, packages: shown, hasPrivate: defs.some((d) => d.private), expiresAt: c.expiresAt || "" };
+  return { code: String(c.code).toUpperCase(), bonus: Math.floor(Number(c.bonus) || 0), problem, packages: shown, hasPrivate: defs.some((d) => d.private), expiresAt: c.expiresAt || "", autoWa: c.autoWa !== false, pkgIds: c.pkgIds || [] };
+}
+// ⚡ the owner allowed WhatsApp activation for this code: activate it at once for whoever sends it (no AI needed) —
+// a claim record is added; the system adds the pieces to the customer's running package, or keeps them for the next package
+async function claimGift(env, f, D, shop, settings, phone, cust, thread, contact, g) {
+  const now = new Date().toISOString(), today = bhNow().date;
+  const why = { expired: `انتهت صلاحيته${g.expiresAt ? ` في ${arDay(g.expiresAt)}` : ""}`, used_up: "خلصت الكمية المتاحة منه", used_by_you: "استخدمته من قبل مع باقة سابقة (مرة وحدة لكل عميل)", not_for_you: "مخصص لعملاء محددين", off: "موقوف حالياً" };
+  let msg = "", note = "";
+  if (g.problem === "claimed") {
+    msg = `✅ الكود ${g.code} مفعّل لك من قبل 👌 — الـ ${g.bonus} قطعة المجانية محفوظة باسمك.\nتبينا نستلم ملابسك من البيت؟ رد علينا بالوقت المناسب لك 🚚`;
+    note = `🎁 العميل أرسل كود الهدية ${g.code} مرة ثانية — مفعّل له من قبل`;
+  } else if (g.problem) {
+    msg = `عذراً 🙏 الكود ${g.code} ${why[g.problem] || "غير صالح"}.\nبس لا تشيل هم — عندنا باقات توفّر عليك وايد، ونستلم من بيتك ونوصل لك 🚚 تبيني أرسل لك الباقات والأسعار؟`;
+    note = `🎁 العميل أرسل كود الهدية ${g.code} — غير صالح (${why[g.problem] || g.problem})`;
+  } else {
+    let c = cust;
+    if (!c) {
+      const name = String((contact && contact.profile && contact.profile.name) || (thread && thread.name) || "").trim().slice(0, 60) || "عميل واتساب";
+      c = { id: uid(), name, phone, area: "", address: "", notes: `أُضيف عبر واتساب — كود هدية ${g.code}`, balance: 0, openingBalance: 0, createdAt: now, source: "whatsapp" };
+      await D.post("records", { shop_id: shop, collection: "customers", record_id: c.id, data: c }, "return=minimal");
+    }
+    const id = uid();
+    await D.post("records", { shop_id: shop, collection: "gift_claims", record_id: id, data: { id, code: g.code, bonus: g.bonus, pkgIds: g.pkgIds, customerId: c.id, customerName: c.name, phone, status: "new", source: "whatsapp", createdAt: now } }, "return=minimal");
+    const defs = settings.packageDefs || [];
+    const fits = (p) => { const d = defs.find((x) => x.id === p.defId); return !(g.pkgIds || []).length ? !(d && d.private) : g.pkgIds.includes(p.defId); };
+    const running = cust ? (await records(D, shop, "customer_packages", `&data->>customerId=eq.${enc(cust.id)}`).catch(() => [])).find((p) => Number(p.remainingPieces) > 0 && (!p.expiresAt || p.expiresAt >= today) && fits(p)) : null;
+    if (running) {
+      msg = `✅ تم تفعيل الكود ${g.code}!\n🎁 انضافت لك *${g.bonus} قطعة مجاناً* على باقتك «${running.name}» — رصيدك صار ${Number(running.remainingPieces) + g.bonus} قطعة 🎉\nشكراً لثقتك بمغسلة 997 💙`;
+      note = `🎁 كود الهدية ${g.code} تفعّل للعميل على واتساب: +${g.bonus} قطعة — تنضاف تلقائياً لباقته «${running.name}»`;
+    } else {
+      msg = `✅ تم تفعيل الكود ${g.code} على رقمك!\n🎁 لك *${g.bonus} قطعة مجاناً* زيادة مع ${g.packages.length ? `\n${g.packages.map((x) => `• ${x}`).join("\n")}` : "باقتك"}\n\nالقطع المجانية تنضاف تلقائياً أول ما تشترك بالباقة 👌\nتبينا نستلم ملابسك من البيت؟ رد علينا باليوم والوقت المناسب لك 🚚`;
+      note = `🎁 كود الهدية ${g.code} تفعّل للعميل على واتساب: +${g.bonus} قطعة — محجوزة له وتنضاف تلقائياً عند «بيع باقة»`;
+    }
+  }
+  await D.post("wa_messages", { shop_id: shop, phone, dir: "note", who: "system", body: note }, "return=minimal").catch(() => {});
+  if (env.WA_TOKEN && env.WA_PHONE_ID) {
+    try { const wid = await waText(env, f, phone, msg); await D.post("wa_messages", { shop_id: shop, phone, dir: "out", who: "bot", body: msg, wa_id: wid }, "return=minimal"); }
+    catch (e) { console.error("gift reply", e && e.message); await D.post("wa_messages", { shop_id: shop, phone, dir: "note", who: "system", body: `⚠️ تعذّر إرسال رسالة تفعيل الكود: ${(e && e.message) || ""}`.slice(0, 500) }, "return=minimal").catch(() => {}); }
+  }
+  await D.patch(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}`, { waiting: true, unread: Math.max(0, (thread && thread.unread ? thread.unread : 1) - 1) }).catch(() => {});
 }
 const giftCtx = (g) => !g.problem
   ? ` 🎁 العميل أرسل كود الهدية ${g.code} وهو كود صالح: +${g.bonus} قطعة مجاناً عند شراء ${g.packages.length ? `إحدى هذه الباقات: ${g.packages.join("، ")}` : "الباقة الخاصة به (الموظف يوضح تفاصيلها)"}${g.expiresAt ? ` — صالح لين ${arDay(g.expiresAt)}` : ""}. هنّئه بفرح وأكد إن الكود صالح، وإن القطع المجانية تنضاف لباقته عند الشراء (الموظف يطبّقها في المحل أو عند الاستلام — الكود محفوظ في المحادثة)، ثم اسأله أي باقة يبي وتبينا نستلم ملابسه. لا تعرض أي كود آخر ولا باقة غير المذكورة.`
-  : ` 🎁 العميل أرسل كود الهدية ${g.code} لكنه غير صالح (${g.problem === "expired" ? `انتهت صلاحيته${g.expiresAt ? ` في ${arDay(g.expiresAt)}` : ""}` : g.problem === "used_up" ? "استُخدم الحد الأقصى" : g.problem === "used_by_you" ? "استخدمه هذا العميل من قبل — مرة واحدة لكل عميل" : g.problem === "not_for_you" ? "خاص بعملاء آخرين" : "موقوف"}). اعتذر له بلطف ووضّح السبب باختصار، واعرض عليه الباقات والعروض الحالية، ولا تعده بأي قطع مجانية.`;
+  : ` 🎁 العميل أرسل كود الهدية ${g.code} لكنه غير صالح (${g.problem === "expired" ? `انتهت صلاحيته${g.expiresAt ? ` في ${arDay(g.expiresAt)}` : ""}` : g.problem === "used_up" ? "استُخدم الحد الأقصى" : g.problem === "used_by_you" ? "استخدمه هذا العميل من قبل — مرة واحدة لكل عميل" : g.problem === "not_for_you" ? "خاص بعملاء آخرين" : g.problem === "claimed" ? "مفعّل لهذا العميل من قبل" : "موقوف"}). اعتذر له بلطف ووضّح السبب باختصار، واعرض عليه الباقات والعروض الحالية، ولا تعده بأي قطع مجانية.`;
 // "دخول" / "login" etc. sent alone: the customer wants into the customer app — answered with a personal one-tap link
 const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
 // one-tap sign-in link for the customer app, signed with customer-api's secret (customer-api "link_login" checks it, 30 min, once)
@@ -505,6 +548,14 @@ async function handleValue(env, deps, value) {
       }
       await D.patch(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}`, { unread: Math.max(0, (thread && thread.unread ? thread.unread : 1) - 1) }).catch(() => {});
       continue;
+    }
+    // 🎁 a gift code the owner allowed to activate on WhatsApp: answered at once (also when the assistant is off)
+    if (!media && (settings.discountCodes || []).some((c) => c && c.type === "pkgbonus" && c.autoWa !== false)) {
+      const g0 = await giftCodeIn(D, shop, settings, text, cust).catch((e) => { console.error("gift code", e && e.message); return null; });
+      if (g0 && g0.autoWa) {
+        try { await claimGift(env, f, D, shop, settings, phone, cust, thread, contact, g0); } catch (e) { console.error("gift claim", e && e.message); }
+        continue;
+      }
     }
     if (!cfg.enabled) continue; // assistant switched off in the system: staff answer from the WhatsApp page
     let resumedAfterHandoff = false;

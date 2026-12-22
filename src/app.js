@@ -773,6 +773,7 @@
   let ledger = load(KEYS.ledger, []);
   let activity = load(KEYS.activity, []);
   let customerPackages = load(KEYS.customerPackages, []);
+  let giftClaims = load("l997_gift_claims", []); // 🎁 أكواد هدية أرسلها العملاء على واتساب (من المساعد)
   let customGarments = load("l997_custom_garments", []);
 
   if (!settings) {
@@ -1585,7 +1586,7 @@
     "l997_customer_packages", "l997_custom_garments", "l997_profile", "l997_branches",
     "l997_perm_matrix", "l997_expenses", "l997_inventory", "l997_purchases", "l997_suppliers",
     "l997_employees", "l997_attendance", "l997_payroll", "l997_closures", "l997_audit",
-    "l997_recurring_expenses", "l997_suspended_orders", "l997_stock_moves", "l997_security", "l997_shifts",
+    "l997_recurring_expenses", "l997_suspended_orders", "l997_stock_moves", "l997_security", "l997_shifts", "l997_gift_claims",
   ];
   document.getElementById("exportBackupBtn").addEventListener("click", () => {
     if (!can("export_data")) { denied(); return; }
@@ -2853,7 +2854,8 @@
     refresh: () => {
       const y = window.scrollY, x = window.scrollX, focusId = document.activeElement && document.activeElement.id;
       customers = load(KEYS.customers, []); orders = load(KEYS.orders, []); ledger = load(KEYS.ledger, []);
-      customerPackages = load(KEYS.customerPackages, []); suspendedOrders = load("l997_suspended_orders", []); shifts = load(SHIFT_KEY, []);
+      customerPackages = load(KEYS.customerPackages, []); suspendedOrders = load("l997_suspended_orders", []); shifts = load(SHIFT_KEY, []); giftClaims = load("l997_gift_claims", []);
+      try { applyGiftClaims(); } catch (e) { console.error(e); }
       if (window.L997Enterprise.reloadData) window.L997Enterprise.reloadData();
       if (reconcileDerived()) persistAll();
       if (me) { const fresh = emps().find((e) => e.id === me.id); if (fresh) me = fresh; }
@@ -3737,6 +3739,7 @@
     root.querySelectorAll("[data-ck-cust]").forEach((b) => (b.onclick = () => window.openCustomerProfile997 && window.openCustomerProfile997(b.dataset.ckCust)));
   }
   function renderDashboard() {
+    try { applyGiftClaims(); } catch (e) { console.error(e); }
     if (!document.getElementById("dashFromDate").value) applyDashPreset("month");
     const c = computeCounts();
     const fromInput = document.getElementById("dashFromDate").value, toInput = document.getElementById("dashToDate").value;
@@ -4300,7 +4303,27 @@
   function codeAllowed(c, custId) { return !codeRestricted(c) || (!!custId && (c.customerIds || []).includes(custId)); }
   function codesForCustomer(custId, withPkg) { return (settings.discountCodes || []).filter((c) => codeProblem(c) === "" && codeRestricted(c) && (c.customerIds || []).includes(custId) && (withPkg || !isPkgCode(c))); }
   // صلاحية الكود: تاريخ انتهاء اختياري (فارغ = دائم) وعدد استخدامات أقصى اختياري (0 = بلا حد)
-  const codeUses = (code) => orders.filter((o) => o.discountCode === code && o.status !== "cancelled").length + customerPackages.filter((p) => p.bonusCode === code).length;
+  const codeUses = (code) => orders.filter((o) => o.discountCode === code && o.status !== "cancelled").length + customerPackages.filter((p) => p.bonusCode === code && !p.claimId).length + giftClaims.filter((g) => g.code === code && g.status !== "void").length;
+  // 🎁 كود هدية أرسله العميل على واتساب: يُضاف تلقائياً لباقته السارية المناسبة، وإلا يبقى محجوزاً له لين يشتري باقة (يُعبّأ في «بيع باقة»)
+  const pendingClaimsFor = (custId) => giftClaims.filter((g) => g.customerId === custId && g.status === "new");
+  function applyGiftClaims() {
+    if (!me || !giftClaims.length) return 0;
+    let n = 0;
+    giftClaims.filter((g) => g.status === "new" && g.customerId).forEach((g) => {
+      const c = customers.find((x) => x.id === g.customerId); if (!c) return;
+      const fits = (cp) => { const d = settings.packageDefs.find((x) => x.id === cp.defId); return !(g.pkgIds || []).length ? !(d && d.private) : (g.pkgIds || []).includes(cp.defId); };
+      const cp = activePackagesForCustomer(c.id).find(fits); if (!cp) return;
+      const b = Math.max(0, Math.floor(Number(g.bonus) || 0)); if (!b) return;
+      const now = new Date().toISOString();
+      cp.totalPieces = (Number(cp.totalPieces) || 0) + b; cp.remainingPieces = (Number(cp.remainingPieces) || 0) + b;
+      cp.giftClaims = [...(cp.giftClaims || []), { id: g.id, code: g.code, bonus: b, at: now }];
+      Object.assign(g, { status: "applied", packageId: cp.id, appliedAt: now, appliedBy: me.name });
+      logActivity(`🎁 كود ${g.code} (واتساب): +${b} قطعة مجاناً أُضيفت لباقة «${cp.name}» — ${c.name}`);
+      n++;
+    });
+    if (n) { save("l997_gift_claims", giftClaims); persistAll(); }
+    return n;
+  }
   // 🎁 كود هدية باقات: قطع مجانية إضافية عند شراء باقات يختارها المالك (لا يُستخدم في الطلبات)
   const isPkgCode = (c) => !!c && c.type === "pkgbonus";
   const pkgCodeFits = (c, def) => !!def && (!(c.pkgIds || []).length ? !def.private : (c.pkgIds || []).includes(def.id));
@@ -4323,7 +4346,7 @@
     if (c.type === "pkgbonus") {
       const names = (c.pkgIds || []).map((id) => (settings.packageDefs.find((d) => d.id === id) || {}).name).filter(Boolean);
       const on = names.length ? (names.length > 3 ? names.slice(0, 3).join("، ") + ` (+${names.length - 3})` : names.join("، ")) : (lang !== "ar" ? "any package" : "أي باقة");
-      return lang !== "ar" ? `🎁 +${c.bonus} free pieces with ${on}` : `🎁 +${c.bonus} قطعة مجاناً مع ${on}`;
+      return (lang !== "ar" ? `🎁 +${c.bonus} free pieces with ${on}` : `🎁 +${c.bonus} قطعة مجاناً مع ${on}`) + (c.autoWa !== false ? (lang !== "ar" ? " · ⚡ activates on WhatsApp" : " · ⚡ يتفعّل على واتساب") : "");
     }
     if (c.type === "piece") return lang !== "ar" ? `piece price ${money(c.piecePrice)}` : `سعر القطعة ${money(c.piecePrice)}`;
     if (Number(c.percent) >= 100) return lang !== "ar" ? "free order (100%)" : "الطلب مجاني (100%)";
@@ -7386,6 +7409,7 @@
         { id: "once", label: "لكل زبون", type: "select", value: existing && existing.oncePerCustomer === false ? "many" : "once", options: [{ value: "once", label: "مرة واحدة فقط لكل زبون" }, { value: "many", label: "يتكرر مع كل باقة يشتريها" }] },
         { id: "expiresAt", label: "📅 تاريخ الانتهاء (فارغ = دائم)", type: "date", value: existing ? existing.expiresAt || "" : "" },
         { id: "scope", label: "من يستخدمه؟", type: "select", value: existing && existing.scope === "customers" ? "customers" : "all", options: [{ value: "all", label: "أي زبون معه الكود" }, { value: "customers", label: "عملاء محددين فقط (تختارهم بعد الحفظ)" }] },
+        { id: "autoWa", label: "⚡ التفعيل على واتساب", type: "select", value: existing && existing.autoWa === false ? "no" : "yes", options: [{ value: "yes", label: "يتفعّل تلقائياً لأي زبون يرسله على واتساب (وتوصله رسالة بالقطع المجانية)" }, { value: "no", label: "لا — الموظف يطبّقه يدوياً عند «بيع باقة»" }] },
         { id: "note", label: "ملاحظة لك (مثال: حملة انستقرام / زبائن VIP)", type: "text", value: existing ? existing.note || "" : "" },
       ],
       submitLabel: "حفظ",
@@ -7396,7 +7420,7 @@
         if (count > 1 ? !/^[A-Z0-9]{2,14}$/.test(base) : !CODE_RE.test(base)) { toast(count > 1 ? "بداية الأكواد: حروف إنجليزية وأرقام (2 إلى 14 خانة)" : "الكود: حروف إنجليزية وأرقام فقط، من 3 إلى 20 خانة"); return false; }
         if (v.expiresAt && !/^\d{4}-\d{2}-\d{2}$/.test(v.expiresAt)) { toast("تاريخ الانتهاء غير صحيح"); return false; }
         settings.discountCodes = settings.discountCodes || [];
-        const data = { type: "pkgbonus", bonus, pkgIds: v.pkgIds, percent: 0, scope: v.scope, note: v.note, expiresAt: v.expiresAt || "", oncePerCustomer: v.once !== "many", maxUses: count > 1 ? 1 : Math.max(0, Math.floor(Number(v.maxUses) || 0)) };
+        const data = { type: "pkgbonus", bonus, pkgIds: v.pkgIds, percent: 0, scope: v.scope, note: v.note, expiresAt: v.expiresAt || "", oncePerCustomer: v.once !== "many", autoWa: v.autoWa === "yes", maxUses: count > 1 ? 1 : Math.max(0, Math.floor(Number(v.maxUses) || 0)) };
         if (existing) {
           if (base !== existing.code && findCode(base)) { toast("هذا الكود موجود"); return false; }
           const before = `${existing.code} ${codeDesc(existing)}`;
@@ -7984,22 +8008,23 @@
           { value: "benefitpay", label: "Benefit Pay" }, { value: "bank_transfer", label: "تحويل بنكي" },
         ] },
         bpRefField(),
-        ...((settings.discountCodes || []).some((c) => isPkgCode(c) && c.active !== false) ? [{ id: "giftCode", label: `🎁 كود هدية (اختياري)${codesForCustomer(customerId, true).filter(isPkgCode).length ? ` — لهذا العميل: ${codesForCustomer(customerId, true).filter(isPkgCode).map((c) => c.code).join("، ")}` : ""}`, type: "text", value: "" }] : []),
+        ...((settings.discountCodes || []).some((c) => isPkgCode(c) && c.active !== false) ? [{ id: "giftCode", label: `🎁 كود هدية (اختياري)${pendingClaimsFor(customerId).length ? ` — ✅ أرسله العميل على واتساب: ${pendingClaimsFor(customerId).map((g) => `${g.code} (+${g.bonus})`).join("، ")}` : codesForCustomer(customerId, true).filter(isPkgCode).length ? ` — لهذا العميل: ${codesForCustomer(customerId, true).filter(isPkgCode).map((c) => c.code).join("، ")}` : ""}`, type: "text", value: (pendingClaimsFor(customerId)[0] || {}).code || "" }] : []),
         ...pkgTermsFields(defTerms(settings.packageDefs[0]), false),
       ],
       onSubmit: (v) => {
         const def = settings.packageDefs.find((p) => p.id === v.defId);
         if (!def) return;
-        let gift = null;
+        let gift = null, claim = null;
         if (normDiscCode(v.giftCode)) {
           const raw = normDiscCode(v.giftCode), c = findCode(raw), pr = codeProblem(c);
           if (!c || !isPkgCode(c)) { toast(`الكود «${raw}» ليس كود هدية باقات`); logActivity(`محاولة كود هدية غير صحيح «${raw}» — ${cust.name}`); return false; }
           if (pr === "off") { toast(`الكود «${c.code}» موقوف`); return false; }
           if (pr === "expired") { toast(`الكود «${c.code}» انتهى في ${c.expiresAt}`); return false; }
-          if (pr === "used_up") { toast(`الكود «${c.code}» استُخدم الحد الأقصى`); return false; }
+          claim = pendingClaimsFor(customerId).find((g) => g.code === c.code) || null;
+          if (pr === "used_up" && !claim) { toast(`الكود «${c.code}» استُخدم الحد الأقصى`); return false; }
           if (!codeAllowed(c, customerId)) { toast(`الكود «${c.code}» خاص بعملاء محددين — غير مسموح لـ ${cust.name}`); logActivity(`محاولة كود هدية خاص «${c.code}» لعميل غير مسموح: ${cust.name}`); return false; }
           if (!pkgCodeFits(c, def)) { toast(`الكود «${c.code}» لا ينطبق على «${def.name}» — ${codeDesc(c)}`); return false; }
-          if (c.oncePerCustomer !== false && customerPackages.some((p) => p.customerId === customerId && p.bonusCode === c.code)) { toast(`${cust.name} استخدم الكود «${c.code}» من قبل (مرة واحدة لكل زبون)`); return false; }
+          if (!claim && c.oncePerCustomer !== false && (customerPackages.some((p) => p.customerId === customerId && p.bonusCode === c.code) || giftClaims.some((g) => g.customerId === customerId && g.code === c.code && g.status !== "void"))) { toast(`${cust.name} استخدم الكود «${c.code}» من قبل (مرة واحدة لكل زبون)`); return false; }
           gift = c;
         }
         const terms = readPkgTerms(v, false); if (terms.error) { toast(terms.error); return false; }
@@ -8012,6 +8037,7 @@
         const cp = { id: uid(), customerId, defId: def.id, name: def.name, serviceType: def.serviceType, garments: Array.isArray(def.garments) ? [...def.garments] : [], totalPieces: ot.pieces, remainingPieces: ot.pieces, price: ot.price, purchasedAt: now, ...terms };
         if (offer) cp.offer = { id: offer.id, title: offer.title, kind: offer.kind, value: offer.value, bonusPieces: ot.bonus - giftN, listPrice: round3(def.price) };
         if (gift) { cp.bonusCode = gift.code; cp.codeBonus = giftN; }
+        if (claim) { cp.claimId = claim.id; Object.assign(claim, { status: "applied", packageId: cp.id, appliedAt: now, appliedBy: me ? me.name : "" }); save("l997_gift_claims", giftClaims); }
         if (cp.dlvTrips === undefined) delete cp.dlvTrips;
         customerPackages.unshift(cp);
         ledger.unshift({ id: uid(), byId: me ? me.id : "", customerId, type: "package_purchase", amount: 0, price: ot.price, packageId: cp.id, balanceAfter: cust.balance, method: v.method, ref: v.method === "benefitpay" && normRef(v.ref) ? normRef(v.ref) : undefined, note: `شراء باقة: ${def.name} — ${money(ot.price)}${offerLine ? ` — ${offerLine}` : ""}`, orderId: null, at: now });
@@ -8742,6 +8768,18 @@
     if (kind === "winback") return en
       ? `Hi ${n} 👋\nWe've missed you at 997 Laundry! 💙\n${opt.code ? `Welcome back with ${opt.pct}% off your next order — code *${opt.code}* (until ${opt.until}) 🎁\n` : ""}We can also collect from your home — just reply here 🚚\n${SIG}`
       : `هلا والله ${n} 👋\nوحشتنا في مغسلة 997! 💙\n${opt.code ? `ترجع لنا بخصم ${opt.pct}% على طلبك الجاي — الكود *${opt.code}* (لين ${opt.until}) 🎁\n` : ""}ونقدر نستلم ملابسك من البيت بعد — بس رد علينا هنا 🚚\n${SIG}`;
+    if (kind === "gift") {
+      const gc = findCode(opt.code) || { code: opt.code || "GIFT", bonus: 10, pkgIds: [] };
+      const defs = settings.packageDefs.filter((d) => !d.private && (!(gc.pkgIds || []).length || gc.pkgIds.includes(d.id)));
+      const cheap = defs.slice().sort((a, b) => a.price - b.price)[0];
+      const shopWa = cleanPhone((loadProfile() || {}).whatsapp || "") || "97339599902";
+      const tap = `https://wa.me/${shopWa}?text=${encodeURIComponent(gc.code)}`;
+      const names = defs.length && (gc.pkgIds || []).length ? defs.map((d) => d.name).join(en ? ", " : "، ") : "";
+      const until = gc.expiresAt ? (en ? `\n⏳ Valid until ${gc.expiresAt}` : `\n⏳ العرض لين ${gc.expiresAt}`) : "";
+      return en
+        ? `Hi ${n} 🎁\nA gift from 997 Laundry, just for you: *${gc.bonus} FREE extra pieces* with ${names ? `our ${names} package${defs.length > 1 ? "s" : ""}` : "any of our packages"}! ✨\n\n👈 Simply send us the code *${gc.code}* here on WhatsApp — it's activated for you instantly ✅\n(or one tap: ${tap})${until}\n\n🧺 Packages from ${cheap ? money(cheap.price) : ""} · 🚚 we collect from your home and deliver back\n${SIG}`
+        : `هلا والله ${n} 🎁\nهدية من مغسلة 997 لك: *${gc.bonus} قطعة مجاناً* زيادة على ${names ? `باقة ${names}` : "أي باقة من باقاتنا"}! ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅\n(أو بضغطة: ${tap})${until}\n\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك\nالكوي علينا والكشخة عليك 😎\n${SIG}`;
+    }
     if (kind === "custom") return String(opt.text || "").replace(/\{(name|الاسم)\}/g, n).replace(/\{(points|النقاط)\}/g, fmtPts(st.points)).replace(/\{(owed|المتبقي)\}/g, money(st.owed)).replace(/\{(tier|الفئة)\}/g, tierLabel(st)) + `\n${SIG}`;
     return "";
   }
@@ -8758,7 +8796,7 @@
     due: { ic: "💳", ar: "تذكير بالمتبقي", en: "Payment reminder" }, thanks: { ic: "💙", ar: "رسالة شكر", en: "Thank-you" },
     offer: { ic: "🎁", ar: "خصم خاص", en: "Special discount" }, points: { ic: "⭐", ar: "رصيد النقاط", en: "Points balance" },
     app: { ic: "📱", ar: "تعريف بالتطبيق والنقاط", en: "Our app & points" }, urgent: { ic: "⚡", ar: "توصيل مستعجل", en: "Urgent delivery" },
-    winback: { ic: "👋", ar: "اشتقنا لك", en: "We miss you" }, custom: { ic: "✏️", ar: "رسالة مخصصة", en: "Custom message" },
+    winback: { ic: "👋", ar: "اشتقنا لك", en: "We miss you" }, gift: { ic: "🎁", ar: "كود قطع مجانية", en: "Free-pieces code" }, custom: { ic: "✏️", ar: "رسالة مخصصة", en: "Custom message" },
   };
   function startCampaign(kind) {
     if (!can("campaigns")) { denied(); return; }
@@ -8774,18 +8812,23 @@
         ...[5, 10, 15, 20, 25, 30].map((p) => ({ value: String(p), label: `${p}%` }))] });
       fields.push({ id: "days", label: DL("صلاحية الكود", "Code valid for"), type: "select", value: "14", options: days.map((d) => ({ value: String(d), label: DL(`${d} يوم`, `${d} days`) })) });
     }
+    const giftCodes = (settings.discountCodes || []).filter((c) => isPkgCode(c) && !codeProblem(c) && c.scope !== "customers");
+    if (kind === "gift") {
+      if (!giftCodes.length) { toast(DL("أنشئ كود هدية باقات أولاً: الإعدادات ← الباقات ← «🎁 كود هدية باقات»", "Create a gift package code first: Settings → Packages → «🎁 Gift package code»")); return; }
+      fields.push({ id: "code", label: DL("الكود", "Code"), type: "select", value: (giftCodes.find((c) => c.autoWa !== false) || giftCodes[0]).code, options: giftCodes.map((c) => ({ value: c.code, label: `${c.code} — ${codeDesc(c)}` })) });
+    }
     if (kind === "custom") fields.push({ id: "text", label: DL("نص الرسالة — استخدم {الاسم} {النقاط} {المتبقي} {الفئة}", "Message — use {name} {points} {owed} {tier}"), type: "textarea", value: DL("هلا والله {الاسم} 🌷\n", "Hi {name} 🌷\n") });
     const sample = list[0];
     openQuickForm({
       title: `${meta.ic} ${DL(meta.ar, meta.en)} — ${list.length} ${DL("عميل", "customers")}`,
-      sub: DL(`مثال لأول عميل (${sample.c.name}):\n\n`, `Example for the first customer (${sample.c.name}):\n\n`) + campaignText(kind, sample.c, sample.st, { pct: sample.st.tierDiscount, code: "V•••••", until: FIN.addDays(todayStr(), 14), text: DL("هلا والله {الاسم} 🌷", "Hi {name} 🌷") }),
+      sub: DL(`مثال لأول عميل (${sample.c.name}):\n\n`, `Example for the first customer (${sample.c.name}):\n\n`) + campaignText(kind, sample.c, sample.st, { pct: sample.st.tierDiscount, code: kind === "gift" && giftCodes.length ? (giftCodes.find((c) => c.autoWa !== false) || giftCodes[0]).code : "V•••••", until: FIN.addDays(todayStr(), 14), text: DL("هلا والله {الاسم} 🌷", "Hi {name} 🌷") }),
       fields, submitLabel: DL(`📲 إرسال لـ ${list.length}`, `📲 Send to ${list.length}`),
       onSubmit: (v) => {
         if (kind === "custom" && String(v.text || "").replace(/\{[^}]*\}/g, "").trim().length < 3) { toast(DL("اكتب نص الرسالة", "Write the message")); return false; }
         const until = v.days ? FIN.addDays(todayStr(), Number(v.days)) : "";
         const label = `${DL(meta.ar, meta.en)} ${todayStr()}`;
         const items = list.map((x) => {
-          let opt = { text: v.text };
+          let opt = { text: v.text, code: kind === "gift" ? v.code : "" };
           if (kind === "offer" || kind === "winback") {
             const pct = v.pct === "tier" ? x.st.tierDiscount || 5 : Number(v.pct);
             opt = { pct, until, code: personalCode(x.c, pct, until, label) };
