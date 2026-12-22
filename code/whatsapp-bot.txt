@@ -224,6 +224,30 @@ async function adSourceOf(D, shop, phone) {
   if (!r) return "";
   return `إعلان Meta${r.ad_code ? ` – ${r.ad_code}` : r.headline ? ` – ${String(r.headline).slice(0, 60)}` : r.source_id ? ` – ${r.source_id}` : ""}`;
 }
+// 🎁 gift package code sent by the customer (made by the owner in Settings → Packages → codes, type "pkgbonus"):
+// checked against the real codes; the staff apply it when the package is sold (the bot never changes a package itself)
+const toLatin = (t) => String(t || "").replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6F0));
+async function giftCodeIn(D, shop, settings, text, cust) {
+  const list = (settings.discountCodes || []).filter((c) => c && c.type === "pkgbonus" && c.code);
+  if (!list.length) return null;
+  const words = new Set((toLatin(text).toUpperCase().match(/[A-Z0-9]{3,20}/g) || []));
+  const c = list.find((x) => words.has(String(x.code).toUpperCase()));
+  if (!c) return null;
+  const today = bhNow().date;
+  let problem = c.active === false ? "off" : c.expiresAt && c.expiresAt < today ? "expired" : "";
+  if (!problem && c.scope === "customers" && !(cust && (c.customerIds || []).includes(cust.id))) problem = "not_for_you";
+  if (!problem && (Number(c.maxUses) > 0 || (cust && c.oncePerCustomer !== false))) {
+    const used = await records(D, shop, "customer_packages", `&data->>bonusCode=eq.${enc(c.code)}`).catch(() => []);
+    if (Number(c.maxUses) > 0 && used.length >= Number(c.maxUses)) problem = "used_up";
+    else if (cust && c.oncePerCustomer !== false && used.some((p) => p.customerId === cust.id)) problem = "used_by_you";
+  }
+  const defs = (settings.packageDefs || []).filter((d) => !(c.pkgIds || []).length ? !d.private : (c.pkgIds || []).includes(d.id));
+  const shown = defs.filter((d) => !d.private).map((d) => `${d.name} (${d.pieceCount} قطعة بـ ${bd(d.price)} ← تصير ${Number(d.pieceCount) + Math.floor(Number(c.bonus) || 0)} قطعة)`);
+  return { code: String(c.code).toUpperCase(), bonus: Math.floor(Number(c.bonus) || 0), problem, packages: shown, hasPrivate: defs.some((d) => d.private), expiresAt: c.expiresAt || "" };
+}
+const giftCtx = (g) => !g.problem
+  ? ` 🎁 العميل أرسل كود الهدية ${g.code} وهو كود صالح: +${g.bonus} قطعة مجاناً عند شراء ${g.packages.length ? `إحدى هذه الباقات: ${g.packages.join("، ")}` : "الباقة الخاصة به (الموظف يوضح تفاصيلها)"}${g.expiresAt ? ` — صالح لين ${arDay(g.expiresAt)}` : ""}. هنّئه بفرح وأكد إن الكود صالح، وإن القطع المجانية تنضاف لباقته عند الشراء (الموظف يطبّقها في المحل أو عند الاستلام — الكود محفوظ في المحادثة)، ثم اسأله أي باقة يبي وتبينا نستلم ملابسه. لا تعرض أي كود آخر ولا باقة غير المذكورة.`
+  : ` 🎁 العميل أرسل كود الهدية ${g.code} لكنه غير صالح (${g.problem === "expired" ? `انتهت صلاحيته${g.expiresAt ? ` في ${arDay(g.expiresAt)}` : ""}` : g.problem === "used_up" ? "استُخدم الحد الأقصى" : g.problem === "used_by_you" ? "استخدمه هذا العميل من قبل — مرة واحدة لكل عميل" : g.problem === "not_for_you" ? "خاص بعملاء آخرين" : "موقوف"}). اعتذر له بلطف ووضّح السبب باختصار، واعرض عليه الباقات والعروض الحالية، ولا تعده بأي قطع مجانية.`;
 // "دخول" / "login" etc. sent alone: the customer wants into the customer app — answered with a personal one-tap link
 const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
 // one-tap sign-in link for the customer app, signed with customer-api's secret (customer-api "link_login" checks it, 30 min, once)
@@ -295,7 +319,7 @@ async function runTool(name, input, ctx) {
       return { ok: true, status: "ALREADY BOOKED — this customer already has an open pickup request; staff were told about the requested change. Do not say a second pickup was booked.", existing_day: open.date || "", existing_slot: SLOTS[open.slot] || "" };
     }
     const now = new Date().toISOString(), id = uid();
-    const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: [input.area, input.address].filter((x) => String(x || "").trim()).join(" — "), date: day, slot: input.slot, drop: !!input.deliver_back, ...(input.urgent === true ? { urgent: true } : {}), notes: [input.urgent === true ? "⚡ مستعجل — استلام بأقرب وقت وتنظيف مستعجل" : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
+    const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: [input.area, input.address].filter((x) => String(x || "").trim()).join(" — "), date: day, slot: input.slot, drop: !!input.deliver_back, ...(input.urgent === true ? { urgent: true } : {}), notes: [input.urgent === true ? "⚡ مستعجل — استلام بأقرب وقت وتنظيف مستعجل" : "", ctx.gift && !ctx.gift.problem ? `🎁 كود هدية ${ctx.gift.code}: +${ctx.gift.bonus} قطعة مع الباقة` : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
     await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
     ctx.flag = "pickup";
     return { ok: true, status: "REQUEST SENT — waiting for staff confirmation (not confirmed yet)", day, slot: SLOTS[input.slot] };
@@ -498,7 +522,15 @@ async function handleValue(env, deps, value) {
       await D.patch(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}`, { mode: "bot" }); // the chat stays flagged for staff (waiting)
     }
     const fromAd = !ex && !!(ref || adCode); // first message of a new chat that came from an ad / a post code
-    const ctx = { D, shop, phone, cust, thread, settings, text, patch: null, note: null, flag: null };
+    const ctx = { D, shop, phone, cust, thread, settings, text, patch: null, note: null, flag: null, gift: null };
+    // 🎁 a gift code in this message — or sent earlier in the chat (so a later pickup request still carries it)
+    ctx.gift = media ? null : await giftCodeIn(D, shop, settings, text, cust).catch((e) => { console.error("gift code", e && e.message); return null; });
+    const giftNow = !!ctx.gift;
+    if (giftNow) await D.post("wa_messages", { shop_id: shop, phone, dir: "note", who: "system", body: `🎁 العميل أرسل كود الهدية ${ctx.gift.code} — ${ctx.gift.problem ? `غير صالح (${ctx.gift.problem === "expired" ? "منتهي" : ctx.gift.problem === "used_up" ? "مستنفد" : ctx.gift.problem === "used_by_you" ? "استخدمه من قبل" : ctx.gift.problem === "not_for_you" ? "خاص بعملاء آخرين" : "موقوف"})` : `صالح: +${ctx.gift.bonus} قطعة — طبّقه عند «بيع باقة» في ملف العميل`}` }, "return=minimal").catch(() => {});
+    else if (!media && (settings.discountCodes || []).some((c) => c && c.type === "pkgbonus")) {
+      const earlier = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${phone}&dir=eq.in&order=at.desc&limit=${HISTORY}`).catch(() => []);
+      for (const h of earlier || []) { const g = await giftCodeIn(D, shop, settings, h.body, cust).catch(() => null); if (g) { if (!g.problem) ctx.gift = g; break; } }
+    }
     let reply = "";
     if (media) {
       ctx.patch = { waiting: true, flag: "media" };
@@ -526,7 +558,7 @@ async function handleValue(env, deps, value) {
       const n0 = bhNow();
       const who = cust ? `العميل مسجّل: ${cust.name}${cust.area ? " — " + cust.area : ""}${cust.address ? " — " + cust.address : ""}.` : `عميل جديد غير مسجّل${thread && thread.name ? ` (اسمه في واتساب: ${thread.name})` : ""}.`;
       // context for this turn rides inside the customer's last message (works on every model; no system-role message)
-      const ctxText = `[سياق من النظام — ليس من العميل] الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
+      const ctxText = `[سياق من النظام — ليس من العميل] الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift ? ` (العميل أرسل سابقاً في المحادثة كود الهدية ${ctx.gift.code} الصالح: +${ctx.gift.bonus} قطعة — يُضاف تلقائياً لطلب الاستلام.)` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
       const last = msgs[msgs.length - 1];
       if (last && last.role === "user") last.content = [{ type: "text", text: ctxText }, ...(typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content)];
       else msgs.push({ role: "user", content: ctxText });

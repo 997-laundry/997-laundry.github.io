@@ -630,3 +630,28 @@ test("🎉 an offer whose last day is today is announced as ending today", async
   await handle(hook(inbound("97333111111", "عندكم عروض؟")), ENV, { fetch: w.f, ai });
   assert.match(ai.calls[0].system[1].text, /«عرض العيد الوطني».*اليوم آخر يوم للعرض/);
 });
+
+test("🎁 gift package code sent by the customer: checked against the real codes, Claude is told what it gives, staff get a note, a pickup carries it", async () => {
+  const handle = await load(), w = world();
+  w.settings.discountCodes.push({ code: "GIFT15", type: "pkgbonus", bonus: 15, pkgIds: ["p50"], scope: "all", oncePerCustomer: true, active: true },
+    { code: "OLD10", type: "pkgbonus", bonus: 10, pkgIds: [], scope: "all", active: true, expiresAt: "2020-01-01" });
+  const ai = fakeAI([text("مبروك 🎉 الكود صالح"), tool("request_pickup", { customer_name: "", area: "الرفاع", address: "بيت 1", day: "tomorrow", slot: "morning", deliver_back: true, urgent: false, notes: "" }), text("أبشر")]);
+  await handle(hook(inbound("97333111111", "عندي كود gift15")), ENV, { fetch: w.f, ai });
+  const ctx = JSON.stringify(ai.calls[0].messages[ai.calls[0].messages.length - 1].content);
+  assert.match(ctx, /كود الهدية GIFT15 وهو كود صالح: \+15 قطعة/);
+  assert.match(ctx, /Package 50ps \(50 قطعة.*تصير 65 قطعة\)/);
+  assert.doesNotMatch(ctx, /B-spc/, "private packages never shown");
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /GIFT15 — صالح: \+15/.test(m.body)), "staff note");
+  await handle(hook(inbound("97333111111", "ابي استلام بكرة الصبح")), ENV, { fetch: w.f, ai });
+  const req = w.recs.find((r) => r.collection === "suspended_orders");
+  assert.ok(req && /🎁 كود هدية GIFT15: \+15 قطعة/.test(req.data.notes), JSON.stringify(req && req.data));
+  // already used by this customer / expired / unknown
+  w.recs.push({ shop_id: SHOP, deleted: false, collection: "customer_packages", record_id: "cp1", data: { id: "cp1", customerId: "c1", bonusCode: "GIFT15" } });
+  const ai2 = fakeAI([text("عذراً")]);
+  await handle(hook(inbound("97333111111", "GIFT15")), ENV, { fetch: w.f, ai: ai2 });
+  assert.match(JSON.stringify(ai2.calls[0].messages), /غير صالح \(استخدمه هذا العميل من قبل/);
+  await handle(hook(inbound("97333222222", "old10")), ENV, { fetch: w.f, ai: ai2 });
+  assert.match(JSON.stringify(ai2.calls[1].messages), /OLD10 لكنه غير صالح \(انتهت صلاحيته/);
+  await handle(hook(inbound("97333222222", "وين طلبي ABC 00008")), ENV, { fetch: w.f, ai: ai2 });
+  assert.doesNotMatch(JSON.stringify(ai2.calls[2].messages[ai2.calls[2].messages.length - 1]), /كود الهدية/);
+});
