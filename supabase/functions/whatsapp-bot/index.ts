@@ -452,6 +452,21 @@ async function waButtons(env, f, to, body, buttons) {
   if (!r.ok) { const e = new Error((j.error && j.error.message) || `send ${r.status}`); e.status = r.status; throw e; }
   return j.messages && j.messages[0] ? j.messages[0].id : null;
 }
+// an approved Meta template (reaches customers outside the 24-hour window); errors such as "template not approved" come back at once
+const tplParams = (arr) => (Array.isArray(arr) ? arr.slice(0, 10).map((x) => String(x == null ? "" : x).replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 200) || "-") : []);
+async function waTemplate(env, f, to, name, lang, params) {
+  const r = await f(`https://graph.facebook.com/${env.WA_API_VERSION || "v21.0"}/${env.WA_PHONE_ID}/messages`, { method: "POST", headers: { Authorization: `Bearer ${env.WA_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template", template: { name, language: { code: lang }, ...(params.length ? { components: [{ type: "body", parameters: params.map((t) => ({ type: "text", text: t })) }] } : {}) } }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((j.error && (j.error.error_data && j.error.error_data.details || j.error.message)) || `send ${r.status}`); e.status = r.status; throw e; }
+  return j.messages && j.messages[0] ? j.messages[0].id : null;
+}
+// free text reaches the customer only if they wrote to us in the last 24 hours (Meta accepts the send either way and drops it later)
+async function inWindow(D, shop, phone) {
+  const since = new Date(Date.now() - 23.5 * 3600e3).toISOString();
+  const r = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${phone}&dir=eq.in&at=gte.${since}&select=at&limit=1`).catch(() => []);
+  return (r || []).length > 0;
+}
 async function verifySig(env, raw, header) {
   if (!env.WA_APP_SECRET || !header || !header.startsWith("sha256=")) return false;
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.WA_APP_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -720,21 +735,47 @@ export async function handle(req, env, deps) {
   // 📨 an approved Meta template (marketing campaigns): reaches customers outside the 24-hour window. The chat keeps the assistant.
   if (body.action === "template") {
     const to = String(body.to || "").replace(/\D/g, ""), name = String(body.name || "").trim(), lang = String(body.lang || "ar").trim();
-    const params = Array.isArray(body.params) ? body.params.slice(0, 10).map((x) => String(x == null ? "" : x).replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 200) || "-") : [];
+    const params = tplParams(body.params);
     if (!/^\d{8,15}$/.test(to) || !/^[a-z0-9_]{1,512}$/.test(name) || !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(lang)) return json(400, { error: "bad request" });
     if (!["owner", "manager"].includes(me.role)) return json(403, { error: "owner or manager only" });
     if (!(env.WA_TOKEN && env.WA_PHONE_ID)) return json(503, { error: "whatsapp not configured" });
-    const r = await f(`https://graph.facebook.com/${env.WA_API_VERSION || "v21.0"}/${env.WA_PHONE_ID}/messages`, { method: "POST", headers: { Authorization: `Bearer ${env.WA_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template", template: { name, language: { code: lang }, ...(params.length ? { components: [{ type: "body", parameters: params.map((t) => ({ type: "text", text: t })) }] } : {}) } }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return json(502, { error: "send failed", detail: (j.error && (j.error.error_data && j.error.error_data.details || j.error.message)) || `send ${r.status}` });
-    const wid = j.messages && j.messages[0] ? j.messages[0].id : null, now = new Date().toISOString();
+    let wid;
+    try { wid = await waTemplate(env, f, to, name, lang, params); } catch (e) { return json(502, { error: "send failed", detail: e.message }); }
+    const now = new Date().toISOString();
     const shown = String(body.text || `[${name}] ${params.join(" · ")}`).slice(0, 4000);
     await D.post("wa_messages", { shop_id: me.shop, phone: to, dir: "out", who: "bot", body: shown, wa_id: wid }, "return=minimal").catch(() => {});
     const ex = (await D.get(`wa_threads?shop_id=eq.${me.shop}&phone=eq.${to}&limit=1`))[0];
     if (ex) await D.patch(`wa_threads?shop_id=eq.${me.shop}&phone=eq.${to}`, { last_text: shown.slice(0, 200), last_at: now });
     else await D.post("wa_threads", { shop_id: me.shop, phone: to, last_text: shown.slice(0, 200), last_at: now }, "return=minimal");
     return json(200, { ok: true, id: wid });
+  }
+  // 👋 welcome message for a new customer (sent once per phone, whichever device asks first): free text when the customer
+  // wrote to us in the last 24 hours, otherwise the approved template. The chat keeps the assistant.
+  if (body.action === "welcome") {
+    const to = String(body.to || "").replace(/\D/g, ""), text = String(body.text || "").trim().slice(0, 4000);
+    const tpl = String(body.template || "").trim(), lang = String(body.lang || "ar").trim(), params = tplParams(body.params);
+    if (!/^\d{8,15}$/.test(to) || !text || (tpl && !/^[a-z0-9_]{1,512}$/.test(tpl)) || !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(lang)) return json(400, { error: "bad request" });
+    if (!(env.WA_TOKEN && env.WA_PHONE_ID)) return json(503, { error: "whatsapp not configured" });
+    const lock = `welcome:${me.shop}:${to}`;
+    try { await D.post("wa_messages", { shop_id: me.shop, phone: to, dir: "note", who: "system", body: "👋 رسالة ترحيب تلقائية للعميل الجديد", wa_id: lock }, "return=minimal"); }
+    catch (e) { if (e.status === 409) return json(200, { ok: true, already: true }); throw e; }
+    let wid = null, via = "", why = "";
+    try {
+      if (await inWindow(D, me.shop, to)) { wid = await waText(env, f, to, text); via = "text"; }
+      else if (tpl) { wid = await waTemplate(env, f, to, tpl, lang, params); via = "template"; }
+      else why = "outside the 24-hour window and no template";
+    } catch (e) { why = (e && e.message) || "send failed"; }
+    if (!via) {
+      // free the lock so a later try (e.g. once the template is approved) can send it
+      await D.patch(`wa_messages?wa_id=eq.${enc(lock)}`, { wa_id: null, body: `⚠️ تعذّر إرسال رسالة الترحيب: ${why}`.slice(0, 500) }).catch(() => {});
+      return json(502, { error: "send failed", detail: why });
+    }
+    const now = new Date().toISOString(), shown = String(via === "template" && body.templateText ? body.templateText : text).slice(0, 4000);
+    await D.post("wa_messages", { shop_id: me.shop, phone: to, dir: "out", who: "bot", body: shown, wa_id: wid }, "return=minimal").catch(() => {});
+    const ex = (await D.get(`wa_threads?shop_id=eq.${me.shop}&phone=eq.${to}&limit=1`))[0];
+    if (ex) await D.patch(`wa_threads?shop_id=eq.${me.shop}&phone=eq.${to}`, { last_text: shown.slice(0, 200), last_at: now });
+    else await D.post("wa_threads", { shop_id: me.shop, phone: to, name: String(body.name || "").slice(0, 60) || null, last_text: shown.slice(0, 200), last_at: now }, "return=minimal");
+    return json(200, { ok: true, via, id: wid });
   }
   return json(400, { error: "unknown action" });
 }

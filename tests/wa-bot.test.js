@@ -254,6 +254,32 @@ test("📨 approved template campaign: owner/manager only, sends the template wi
   assert.equal(w.threads[0].mode, "bot"); // the assistant still answers when the customer replies with the code
 });
 
+test("👋 welcome for a new customer: once per phone; text inside the 24-hour window, the approved template outside it", async () => {
+  const handle = await load();
+  const req = (body) => new Request("https://x/functions/v1/whatsapp-bot", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer staff-jwt" }, body: JSON.stringify(body) });
+  const body = (to) => ({ action: "welcome", to, name: "Ali", text: "هلا والله Ali 🌸 حيّاك في مغسلة 997", template: "welcome_997", lang: "ar", params: ["Ali"], templateText: "هلا والله Ali (قالب)" });
+  const w = world();
+  // never wrote to us → the template (a free text would be dropped by WhatsApp)
+  let r = await handle(req(body("97333111111")), ENV, { fetch: w.f });
+  assert.equal(r.status, 200); assert.equal((await r.json()).via, "template");
+  assert.equal(w.sent[0].type, "template"); assert.equal(w.sent[0].template.name, "welcome_997"); assert.equal(w.sent[0].template.components[0].parameters[0].text, "Ali");
+  assert.ok(w.msgs.some((m) => m.dir === "out" && m.body === "هلا والله Ali (قالب)"));
+  assert.equal(w.threads[0].mode, "bot");
+  // a second device asks again → nothing more is sent
+  r = await handle(req(body("97333111111")), ENV, { fetch: w.f });
+  assert.equal((await r.json()).already, true); assert.equal(w.sent.length, 1);
+  // wrote to us today → the full free text
+  w.msgs.push({ id: 999, shop_id: SHOP, phone: "97333222222", dir: "in", who: "customer", body: "هلا", at: new Date().toISOString() });
+  r = await handle(req(body("97333222222")), ENV, { fetch: w.f });
+  assert.equal((await r.json()).via, "text"); assert.equal(w.sent[1].text.body, "هلا والله Ali 🌸 حيّاك في مغسلة 997");
+  // the template is refused (not approved yet) → error, and the lock is freed so a later try can send it
+  const bad = world({ sendFails: true });
+  r = await handle(req(body("97333333333")), ENV, { fetch: bad.f });
+  assert.equal(r.status, 502);
+  assert.ok(bad.msgs.every((m) => m.wa_id !== `welcome:${SHOP}:97333333333`));
+  assert.ok(bad.msgs.some((m) => /تعذّر إرسال رسالة الترحيب/.test(m.body)));
+});
+
 test("a location message becomes a map link the assistant can use as the address", async () => {
   const handle = await load(), w = world(), ai = fakeAI([text("وصلني موقعك 👍")]);
   const body = { entry: [{ changes: [{ value: { contacts: [], messages: [{ from: "97333111111", id: "wamid.loc1", type: "location", location: { latitude: 26.13, longitude: 50.55 } }] } }] }] };

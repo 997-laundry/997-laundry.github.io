@@ -531,6 +531,11 @@
                   <label><span data-en="Delivery areas (empty = staff confirm)">مناطق التوصيل (فارغ = الموظف يؤكد)</span><input id="waBotAreas" type="text" placeholder="الرفاع، عسكر، عالي، سند…" /></label>
                 </div>
                 <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12.5px"><span data-en="Extra information for the assistant (special services, conditions…) — it only uses what is written here and in your prices">معلومات إضافية للمساعد (خدمات خاصة، شروط…) — لا يستخدم إلا ما يُكتب هنا وما في أسعارك</span><textarea id="waBotExtra" rows="3" placeholder="مثال: الغسيل بالبخار متوفر للبدلات فقط بسعر 2.000 د.ب · الملابس الحساسة تُغسل يدوياً"></textarea></label>
+              <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">
+                  <label class="check-line"><input id="welcomeWaOn" type="checkbox" /> <span data-en="👋 Automatic welcome message to every new customer (the laundry, the app with their personal link, and points)">👋 رسالة ترحيب تلقائية لكل عميل جديد (تعريف بالمغسلة + التطبيق برابطه الخاص + النقاط)</span></label>
+                  <label style="display:flex;flex-direction:column;gap:4px;margin-top:6px;font-size:12.5px"><span data-en="Meta-approved template name (for customers who haven't messaged us in the last 24 hours)">اسم القالب المعتمد في Meta (للعملاء اللي ما راسلونا آخر 24 ساعة)</span><input id="welcomeWaTpl" type="text" placeholder="welcome_997" dir="ltr" /></label>
+                  <p id="welcomeWaStatus" class="section-note" style="margin:6px 0 0"></p>
+                </div>
               </div>
               <div class="dlv-settings-box" style="border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--panel-soft)">
                 <strong data-en="🚚 Home pickup & delivery">🚚 الاستلام والتوصيل</strong>

@@ -7235,6 +7235,9 @@
     if (lang !== "ar") document.querySelectorAll(".dlv-settings-box [data-en], .wa-bot-box [data-en]").forEach((el) => { el.textContent = el.dataset.en; });
     { const b = waCfg(); const set = (id, v) => { const el = document.getElementById(id); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
       set("waBotOn", b.enabled); set("waBotStaffOn", b.staffOn); set("waBotFrom", b.staffFrom); set("waBotTo", b.staffTo); set("waBotHours", b.hoursText); set("waBotAreas", b.areas); set("waBotExtra", b.extra); }
+    { const w = welcomeCfg(), on = document.getElementById("welcomeWaOn"), tp = document.getElementById("welcomeWaTpl"), st = document.getElementById("welcomeWaStatus");
+      if (on) on.checked = w.on; if (tp) tp.value = w.template;
+      if (st) { const s = welcomeStats(); st.textContent = w.on ? DL(`✅ أُرسلت لـ ${s.sent} عميل جديد${s.waiting ? ` · ⏳ ${s.waiting} بانتظار (قالب ${w.template} لازم يكون Active)` : ""}`, `✅ Sent to ${s.sent} new customers${s.waiting ? ` · ⏳ ${s.waiting} waiting (template ${w.template} must be Active)` : ""}`) : ""; } }
     { const d = dlvCfg(); const set = (id, v) => { const el = document.getElementById(id); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
       set("dlvOnSetting", d.on); set("dlvFeeSetting", d.fee.toFixed(3)); set("dlvPkgFreeSetting", d.pkgFree); set("dlvPkgFeeSetting", d.pkgFee.toFixed(3)); set("dlvFreeOverSetting", d.freeOver.toFixed(3)); }
 
@@ -7560,7 +7563,14 @@
       const v = (id) => (document.getElementById(id).value || "").trim();
       const nb = { enabled: document.getElementById("waBotOn").checked, staffOn: document.getElementById("waBotStaffOn").checked, staffFrom: v("waBotFrom") || "08:00", staffTo: v("waBotTo") || "23:00", hoursText: v("waBotHours") || "مفتوح 24 ساعة", areas: v("waBotAreas"), extra: v("waBotExtra").slice(0, 3000) };
       if (JSON.stringify(waCfg()) !== JSON.stringify(nb)) logActivity(`تعديل مساعد واتساب الذكي: ${nb.enabled ? "يعمل" : "متوقف"} — الموظفون ${nb.staffOn ? `${nb.staffFrom}–${nb.staffTo}` : "غير متاحين"}`);
-      settings.waBot = nb;
+      settings.waBot = { ...(settings.waBot || {}), ...nb };
+    }
+    if (document.getElementById("welcomeWaOn")) {
+      const old = welcomeCfg(), on = document.getElementById("welcomeWaOn").checked;
+      const tpl = (document.getElementById("welcomeWaTpl").value || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "") || "welcome_997";
+      // only customers registered after it is switched on get the message (not the existing list)
+      const nw = { on, since: on && !old.on ? new Date().toISOString() : old.since, template: tpl };
+      if (JSON.stringify(nw) !== JSON.stringify(settings.welcomeWa || {})) { if (on !== old.on || tpl !== old.template) logActivity(`👋 رسالة الترحيب للعملاء الجدد: ${on ? "مفعّلة" : "متوقفة"} — القالب ${tpl}`); settings.welcomeWa = nw; }
     }
     if (document.getElementById("dlvOnSetting")) {
       const num = (id) => Math.max(0, Number(normDigits(document.getElementById(id).value)) || 0);
@@ -9061,6 +9071,54 @@
      الرسائل تصل من Meta إلى دالة whatsapp-bot في Supabase؛ المساعد يرد آلياً من بيانات المحل الفعلية.
      هنا يرى الموظف كل المحادثات، ويتولى أي محادثة (المساعد يتوقف فيها)، ويرد من نفس رقم المحل، ثم يعيدها للمساعد. */
   const waView = { phone: null, filter: "all", threads: [], msgs: [], timer: null, err: "", lastSeenWaiting: null };
+  /* 👋 رسالة ترحيب تلقائية لكل عميل جديد: تعريف بالمغسلة + التطبيق (رابطه الخاص) + النقاط — رسالة وحدة عربي ثم إنجليزي.
+     ترسلها أي شاشة مفتوحة في النظام؛ الخادم يضمن أنها تُرسل مرة وحدة فقط لكل رقم. داخل نافذة 24 ساعة نص كامل، وإلا القالب المعتمد. */
+  function welcomeCfg() { const w = settings.welcomeWa || {}; return { on: w.on === true, since: String(w.since || ""), template: String(w.template || "welcome_997") }; }
+  function welcomeDue(c, w) { return !c.deleted && !c.welcomeAt && c.createdAt && w.since && String(c.createdAt) >= w.since && validPhone(c.phone); }
+  function welcomeStats() { const w = welcomeCfg(); return { sent: customers.filter((c) => c.welcomeAt).length, waiting: customers.filter((c) => welcomeDue(c, w) && (Number(c.welcomeTries) || 0) < 14).length }; }
+  function welcomeText(c) {
+    const n = String(c.name || "").trim(), cfg = LCFG(), link = appLinkFor(c);
+    const pk = (settings.packageDefs || []).filter((d) => !d.private && Number(d.price) > 0).map((d) => Number(d.price));
+    const from = pk.length ? Math.min(...pk) : 0;
+    const ar = [`هلا والله ${n} 🌸`, `حيّاك الله في عائلة مغسلة 997 بالرفاع 💙 يسعدنا إنك صرت من عملائنا!`, ``,
+      `🧺 غسيل وكوي باحتراف، والكوي علينا والكشخة عليك 😎`,
+      from ? `🎟 باقات توفّر عليك وايد تبدأ من ${money(from)}` : null,
+      dlvCfg().on ? `🚚 نستلم من بيتك ونوصل لك` : null,
+      cfg.on ? `⭐ مع كل طلب تجمع نقاط: كل 1 د.ب = ${fmtPts(cfg.perBD)} نقطة، وكل ${fmtPts(cfg.redeemPoints)} نقطة = ${money(cfg.redeemValue)} خصم 🎁` : null, ``,
+      `📱 حمّل تطبيقنا وتابع طلباتك ونقاطك وباقتك، واحجز الاستلام بضغطة — رابطك الخاص (يدخلك على طول بدون كلمة سر):`, link, ``,
+      `أي استفسار رد علينا هنا وبنخدمك على طول 🌷`];
+    const en = [`Hi ${n} 🌸 Welcome to the 997 Laundry family in Riffa 💙`,
+      `🧺 Professional wash & iron${from ? ` · 🎟 money-saving packages from ${round3(from).toFixed(3)} BHD` : ""}${dlvCfg().on ? " · 🚚 home pickup & delivery" : ""}`,
+      cfg.on ? `⭐ Earn points on every order: ${fmtPts(cfg.redeemPoints)} points = ${round3(cfg.redeemValue).toFixed(3)} BHD off 🎁` : null,
+      `📱 Track your orders, points & package and book pickups in our app — your personal link above, one tap and you're in.`];
+    return [...ar.filter((x) => x !== null), `━━━━━━━━━━`, ...en.filter((x) => x !== null), ``, `${SIGN.ar} · ${SIGN.en}`].join("\n").replace(/\n{3,}/g, "\n\n");
+  }
+  // the same words as the template approved in Meta (shown in the chat when the template is what reached the customer)
+  const welcomeTplText = (c) => `هلا والله ${String(c.name || "").trim()} 🌸 حيّاك الله في عائلة مغسلة 997 بالرفاع 💙 [قالب ${welcomeCfg().template}: تعريف بالمغسلة والتطبيق ${APP_URL} والنقاط]`;
+  let welcomeBusy = false;
+  async function welcomeSweep() {
+    const w = welcomeCfg();
+    if (welcomeBusy || !me || !w.on || !w.since || !cloudOn() || !CLOUD.waBot || navigator.onLine === false) return 0;
+    welcomeBusy = true; let changed = 0;
+    try {
+      const now = Date.now();
+      const due = customers.filter((c) => welcomeDue(c, w) && (Number(c.welcomeTries) || 0) < 14 && (!c.welcomeLastTry || now - Date.parse(c.welcomeLastTry) > 12 * 3600e3)).slice(0, 10);
+      for (const c of due) {
+        const r = await CLOUD.waBot({ action: "welcome", to: cleanPhone(c.phone), name: c.name || "", text: welcomeText(c), template: w.template, lang: "ar", params: [String(c.name || "").trim() || "عميلنا العزيز"], templateText: welcomeTplText(c) });
+        const at = new Date().toISOString();
+        if (r && r.ok) { c.welcomeAt = at; c.welcomeVia = r.already ? "already" : r.via || ""; if (!r.already) logActivity(`👋 رسالة ترحيب واتساب للعميل الجديد: ${c.name}${r.via === "template" ? " (قالب)" : ""}`); }
+        else if (!r || r.error === "offline" || r.error === "no-session" || r.status === 401 || r.status === 503) break; // try again later, not counted
+        else { c.welcomeTries = (Number(c.welcomeTries) || 0) + 1; c.welcomeLastTry = at; c.welcomeError = String(r.error || "").slice(0, 200); }
+        c.updatedAt = at; changed++;
+      }
+    } catch (e) { /* next round */ } finally { welcomeBusy = false; }
+    if (changed) persistAll();
+    return changed;
+  }
+  window.welcomeSweep997 = welcomeSweep;
+  window.welcomeText997 = (id) => welcomeText(customers.find((c) => c.id === id));
+  setTimeout(() => welcomeSweep(), 25000);
+  setInterval(() => welcomeSweep(), 3 * 60e3);
   const waCfg = () => { const b = settings.waBot || {}; return { enabled: b.enabled === true, staffOn: b.staffOn !== false, staffFrom: b.staffFrom || "08:00", staffTo: b.staffTo || "23:00", hoursText: b.hoursText || "مفتوح 24 ساعة", areas: b.areas || "", extra: b.extra || "" }; };
   const waTime = (iso) => { if (!iso) return ""; const d = new Date(iso), today = FIN.localDay(new Date().toISOString()) === FIN.localDay(iso); try { return d.toLocaleString(lang === "ar" ? "ar-BH" : "en-GB", today ? { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bahrain" } : { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bahrain" }); } catch (e) { return iso.slice(11, 16); } };
   const waNeedsStaff = (t) => !!t && (t.waiting || (t.mode === "human" && t.unread > 0));
