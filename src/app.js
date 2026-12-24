@@ -8788,8 +8788,8 @@
       const allWi = defs.length && defs.every((d) => d.serviceType === "washiron"), allIron = defs.length && defs.every((d) => d.serviceType === "iron");
       const pkAr = !(gc.pkgIds || []).length ? "أي باقة من باقاتنا" : allWi ? "أي باقة من باقات الغسيل والكوي" : allIron ? "أي باقة من باقات الكوي" : `باقة ${defs.map((d) => d.name).join("، ")}`;
       const pkEn = !(gc.pkgIds || []).length ? "any of our packages" : allWi ? "any Wash & Iron package" : allIron ? "any Iron package" : `our ${defs.map((d) => d.name).join(", ")} package${defs.length > 1 ? "s" : ""}`;
-      const ar = `${n ? `هلا والله ${n}` : "هلا والله"} 🎁\nيسعدنا في مغسلة 997 نهديك *${gc.bonus} قطعة إضافية مجاناً* عند حجز ${pkAr} ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅${gc.expiresAt ? `\n⏳ العرض لين ${gc.expiresAt}` : ""}\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك\nالكوي علينا والكشخة عليك 😎`;
-      const enT = `${n ? `Hi ${n}` : "Hi"} 🎁\nWe'd love to gift you *${gc.bonus} FREE extra pieces* when you book ${pkEn} at 997 Laundry ✨\n\n👈 Just send us the code *${gc.code}* here on WhatsApp — it's activated instantly ✅${gc.expiresAt ? `\n⏳ Valid until ${gc.expiresAt}` : ""}\n🧺 Packages from ${cheap ? `${Number(cheap.price).toFixed(3)} BHD` : ""} · 🚚 home pickup & delivery`;
+      const ar = `${n ? `هلا والله ${n}` : "هلا والله"} 🎁\nيسعدنا في مغسلة 997 نهديك *${gc.bonus} قطعة إضافية مجاناً* عند حجز ${pkAr} ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك\nالكوي علينا والكشخة عليك 😎`;
+      const enT = `${n ? `Hi ${n}` : "Hi"} 🎁\nWe'd love to gift you *${gc.bonus} FREE extra pieces* when you book ${pkEn} at 997 Laundry ✨\n\n👈 Just send us the code *${gc.code}* here on WhatsApp — it's activated instantly ✅\n🧺 Packages from ${cheap ? `${Number(cheap.price).toFixed(3)} BHD` : ""} · 🚚 home pickup & delivery`;
       return `${ar}\n\n━━━━━━━━━━\n\n${enT}\n\n📲 ${tap}\n${SIGN.ar} · ${SIGN.en}`;
     }
     if (kind === "custom") return String(opt.text || "").replace(/\{(name|الاسم)\}/g, n).replace(/\{(points|النقاط)\}/g, fmtPts(st.points)).replace(/\{(owed|المتبقي)\}/g, money(st.owed)).replace(/\{(tier|الفئة)\}/g, tierLabel(st)) + `\n${SIG}`;
@@ -8905,8 +8905,9 @@
         let why = "";
         for (const x of todo) {
           x.state = "busy"; draw();
-          const gc = findCode(x.code) || {}, exp = String(gc.expiresAt || "");
-          const params = [x.c.name || DL("عميلنا العزيز", "dear customer"), String(gc.bonus || ""), String(gc.code || x.code || ""), /^\d{4}-\d{2}-\d{2}$/.test(exp) ? exp.split("-").reverse().join("-") : DL("نهاية العرض", "the end of the offer")];
+          // template body: {{1}} name · {{2}} free pieces · {{3}} code (no end date in the message)
+          const gc = findCode(x.code) || {};
+          const params = [x.c.name || DL("عميلنا العزيز", "dear customer"), String(gc.bonus || ""), String(gc.code || x.code || "")];
           let ok = false;
           try { const r = await CLOUD.waBot({ action: "template", to: cleanPhone(x.c.phone), name: giftTpl, lang: "ar", params, text: x.text }); ok = !!(r && r.ok); if (!ok && r && (r.detail || r.error)) why = r.detail || r.error; } catch (e) { ok = false; why = (e && e.message) || why; }
           if (ok) mark(x, "auto"); else { x.state = "fail"; draw(); }
