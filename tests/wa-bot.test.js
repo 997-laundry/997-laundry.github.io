@@ -734,6 +734,23 @@ test("⚡ gift code with WhatsApp activation: activated at once for anyone who s
   assert.match(w2.sent[w2.sent.length - 1].text.body, /على باقتك «Package 50ps» — رصيدك صار 35 قطعة/);
 });
 
+test("🔘 the template's fixed quick-reply button activates the code written in the campaign message it answers", async () => {
+  const handle = await load(), w = world();
+  w.settings.waBot = { ...(w.settings.waBot || {}), enabled: false };
+  w.settings.discountCodes.push({ code: "GIFT25", type: "pkgbonus", bonus: 25, pkgIds: [], scope: "all", oncePerCustomer: true, active: true, autoWa: true });
+  w.settings.discountCodes.push({ code: "FREE7", type: "pkgbonus", bonus: 7, pkgIds: [], scope: "all", oncePerCustomer: true, active: true, autoWa: true });
+  w.msgs.push({ shop_id: SHOP, phone: "97333111111", dir: "out", who: "bot", body: "🎁 [gift_offer] Ali · 7 قطع مجانية مع الباقات · الكود FREE7", wa_id: "wamid.tplFREE7" });
+  w.msgs.push({ shop_id: SHOP, phone: "97333111111", dir: "out", who: "bot", body: "🎁 [gift_offer] Ali · الكود GIFT25", wa_id: "wamid.tplG25" });
+  const ai = fakeAI([text("x")]);
+  await handle(hook(inbound("97333111111", "", { type: "button", text: undefined, button: { text: "GIFT25", payload: "GIFT25" }, context: { id: "wamid.tplFREE7" } })), ENV, { fetch: w.f, ai });
+  let claims = w.recs.filter((r) => r.collection === "gift_claims");
+  assert.equal(claims.length, 1); assert.equal(claims[0].data.code, "FREE7"); assert.equal(claims[0].data.bonus, 7);
+  // the same button on the GIFT25 campaign stays GIFT25
+  await handle(hook(inbound("97333111111", "", { type: "button", text: undefined, button: { text: "GIFT25", payload: "GIFT25" }, context: { id: "wamid.tplG25" } })), ENV, { fetch: w.f, ai });
+  claims = w.recs.filter((r) => r.collection === "gift_claims");
+  assert.equal(claims.length, 2); assert.equal(claims[1].data.code, "GIFT25");
+});
+
 test("🌐 a message written fully in English is answered in English, even when the chat history is Arabic", async () => {
   const handle = await load(), w = world(), ai = fakeAI([text("No problem at all!"), text("ok")]);
   await handle(hook(inbound("97333111111", "No need, sir. The code was activated by mistake.")), ENV, { fetch: w.f, ai });

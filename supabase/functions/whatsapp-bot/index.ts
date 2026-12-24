@@ -549,6 +549,14 @@ async function handleValue(env, deps, value) {
     if (!/^\d{8,15}$/.test(phone)) continue;
     if (m.type === "reaction" || m.type === "system" || m.type === "ephemeral" || m.type === "request_welcome") continue; // 👍 on a message, number change… — nothing to answer
     let text = m.type === "text" ? (m.text && m.text.body) || "" : m.type === "button" ? (m.button && m.button.text) || "" : m.type === "interactive" ? ((m.interactive.button_reply || m.interactive.list_reply || {}).title || "") : m.type === "location" ? `📍 موقعي: https://maps.google.com/?q=${m.location.latitude},${m.location.longitude}${m.location.address ? " — " + m.location.address : ""}` : "";
+    // a template's quick-reply button has fixed text (e.g. "GIFT25") even when the campaign was sent for another code:
+    // the button reply points at our template message, so the code written in that message wins
+    if (m.type === "button" && m.context && m.context.id && text) {
+      const src = (await D.get(`wa_messages?shop_id=eq.${shop}&wa_id=eq.${encodeURIComponent(m.context.id)}&dir=eq.out&select=body&limit=1`).catch(() => []))[0];
+      const codes = ((settings && settings.discountCodes) || []).map((c) => String((c && c.code) || "").toUpperCase()).filter((c) => c.length >= 3);
+      const inMsg = src ? codes.filter((c) => new RegExp(`(^|[^A-Z0-9])${c}([^A-Z0-9]|$)`).test(String(src.body || "").toUpperCase())) : [];
+      if (inMsg.length === 1 && inMsg[0] !== String(text).trim().toUpperCase()) text = inMsg[0];
+    }
     const media = !text;
     if (media) text = `[${m.type === "audio" ? "رسالة صوتية" : m.type === "image" ? "صورة" : m.type === "video" ? "فيديو" : m.type === "document" ? "ملف" : "رسالة غير نصية"}]`;
     // dedupe (Meta may deliver the same message twice)
