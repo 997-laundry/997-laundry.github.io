@@ -102,6 +102,31 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   await page.evaluate(() => document.querySelector('[data-kind="gift"]').click()); await wait(300);
   const title = await page.textContent("#quickFormDialog h3, #quickFormDialog .modal-header");
   check("gift campaign with no selection = all customers", /— 3 /.test(title), title);
+  /* 6) 📨 approved-template send: the template's number of values is found by itself (3 = no end date, 4 = with the date) */
+  const tplRun = (needs) => page.evaluate(async (needs) => {
+    const C = window.L997Cloud, calls = [];
+    window.__keep = window.__keep || { isLinked: C.isLinked, waBot: C.waBot };
+    C.isLinked = () => true;
+    C.waBot = async (p) => { calls.push(p.params.length); return p.params.length === needs ? { ok: true } : { error: "send failed", detail: `(#132000) Number of parameters does not match the expected number of params` }; };
+    window.__tplCalls = calls;
+  }, needs);
+  await tplRun(4);
+  await submit(); await page.waitForSelector("#campaignDialog[open] #cqTpl");
+  await page.evaluate(() => document.querySelector("#cqTpl").click()); await page.waitForSelector("#quickFormSubmitBtn", { state: "visible" });
+  await submit(); await wait(1500);
+  let tc = await page.evaluate(() => window.__tplCalls);
+  check("template with the date (4 values): first try 3, then 4, and 4 for everyone after", JSON.stringify(tc) === JSON.stringify([3, 4, 4, 4]), JSON.stringify(tc));
+  check("all 3 marked sent automatically", (await page.textContent("#campaignDialog")).split("✅").length - 1 >= 3, (await page.textContent("#campaignDialog")).slice(0, 200));
+  await page.evaluate(() => document.querySelector("#cqClose").click()); await wait(200);
+  await closeAll(); await nav("loyalty"); await wait(300);
+  await tplRun(3);
+  await page.evaluate(() => document.querySelector('[data-kind="gift"]').click()); await wait(300);
+  await submit(); await page.waitForSelector("#campaignDialog[open] #cqTpl");
+  await page.evaluate(() => document.querySelector("#cqTpl").click()); await page.waitForSelector("#quickFormSubmitBtn", { state: "visible" });
+  await submit(); await wait(1500);
+  tc = await page.evaluate(() => window.__tplCalls);
+  check("edited template without the date (3 values): 3 for everyone, no retries", JSON.stringify(tc) === JSON.stringify([3, 3, 3]), JSON.stringify(tc));
+  await page.evaluate(() => { const C = window.L997Cloud; C.isLinked = window.__keep.isLinked; C.waBot = window.__keep.waBot; });
   check("no page errors", errors.length === 0, errors.join(" | "));
   await browser.close();
   console.log(failures ? `\n${failures} FAILED` : "\nALL WHATSAPP GIFT-CODE CHECKS PASSED");

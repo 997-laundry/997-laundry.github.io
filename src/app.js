@@ -7997,14 +7997,16 @@
     return { expiresAt: Number(def.validDays) > 0 ? FIN.addDays(todayStr(), Number(def.validDays)) : "", dlvTrips: def.dlvTrips, dlvPeriod: def.dlvPeriod, schedule: null };
   }
   function sellPackageToCustomer(customerId) {
-    setTimeout(() => {
-      const sel = document.getElementById("qf_defId"); if (!sel) return;
-      sel.addEventListener("change", () => {
+    // choosing another package refills its terms (one listener on the page, so it never misses a form opened later)
+    if (!window.__pkgTermsRefill) {
+      window.__pkgTermsRefill = true;
+      document.addEventListener("change", (e) => {
+        const sel = e.target; if (!sel || sel.id !== "qf_defId" || !document.getElementById("qf_expiresAt")) return;
         const t0 = defTerms(settings.packageDefs.find((p) => p.id === sel.value));
         const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
         set("qf_expiresAt", t0.expiresAt || ""); set("qf_dlvTrips", t0.dlvTrips !== undefined && t0.dlvTrips !== null && t0.dlvTrips !== "" ? String(t0.dlvTrips) : ""); set("qf_dlvPeriod", t0.dlvPeriod === "total" ? "total" : "month");
-      });
-    }, 0);
+      }, true);
+    }
     const cust = customers.find((c) => c.id === customerId);
     if (!cust) return;
     if (!shiftGuard()) return;
@@ -8902,14 +8904,17 @@
         confirmAction(DL(`إرسال القالب «${giftTpl}» لـ ${todo.length} شخص؟ Meta تحاسب على كل مسج.`, `Send the template «${giftTpl}» to ${todo.length} people? Meta charges per message.`), () => { sendTpl(todo); });
       });
       const sendTpl = async (todo) => {
-        let why = "";
+        let why = "", tplShape = 3;
         for (const x of todo) {
           x.state = "busy"; draw();
-          // template body: {{1}} name · {{2}} free pieces · {{3}} code (no end date in the message)
-          const gc = findCode(x.code) || {};
-          const params = [x.c.name || DL("عميلنا العزيز", "dear customer"), String(gc.bonus || ""), String(gc.code || x.code || "")];
-          let ok = false;
-          try { const r = await CLOUD.waBot({ action: "template", to: cleanPhone(x.c.phone), name: giftTpl, lang: "ar", params, text: x.text }); ok = !!(r && r.ok); if (!ok && r && (r.detail || r.error)) why = r.detail || r.error; } catch (e) { ok = false; why = (e && e.message) || why; }
+          // template body: {{1}} name · {{2}} free pieces · {{3}} code — an older approved version also has {{4}} the end date:
+          // Meta refuses a wrong number of values, so the other shape is tried once and kept for the rest of the list
+          const gc = findCode(x.code) || {}, exp = String(gc.expiresAt || "");
+          const base = [x.c.name || DL("عميلنا العزيز", "dear customer"), String(gc.bonus || ""), String(gc.code || x.code || "")];
+          const withDate = [...base, /^\d{4}-\d{2}-\d{2}$/.test(exp) ? exp.split("-").reverse().join("-") : DL("نهاية العرض", "the end of the offer")];
+          const sendOne = async (params) => { try { const r = await CLOUD.waBot({ action: "template", to: cleanPhone(x.c.phone), name: giftTpl, lang: "ar", params, text: x.text }); if (r && r.ok) return true; why = (r && (r.detail || r.error)) || why; } catch (e) { why = (e && e.message) || why; } return false; };
+          let ok = await sendOne(tplShape === 4 ? withDate : base);
+          if (!ok && /param/i.test(why)) { tplShape = tplShape === 4 ? 3 : 4; ok = await sendOne(tplShape === 4 ? withDate : base); }
           if (ok) mark(x, "auto"); else { x.state = "fail"; draw(); }
           // the first three all refused (template not approved yet, no payment method…): stop instead of trying everyone
           if (todo.indexOf(x) === 2 && !todo.slice(0, 3).some((y) => y.state === "auto")) { todo.slice(3).forEach((y) => { if (y.state === "busy") y.state = "wait"; }); break; }
