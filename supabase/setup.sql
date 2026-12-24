@@ -113,7 +113,8 @@ insert into public.collection_rules (collection, read_roles, write_roles) values
   ('suppliers',          '{owner,manager,accountant}',        '{owner,manager,accountant}'),
   ('stock_moves',        '{owner,manager,accountant}',        '{owner,manager,accountant}'),
   ('closures',           '{owner,manager,accountant}',        '{owner,manager}'),
-  ('sessions',           '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}')
+  ('sessions',           '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
+  ('bank_tx',            '{owner,manager,accountant}',        '{owner,manager,accountant}')
 on conflict (collection) do update set read_roles = excluded.read_roles, write_roles = excluded.write_roles;
 
 -- ---------- helpers ----------

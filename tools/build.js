@@ -45,7 +45,7 @@ for (const f of fs.readdirSync(path.join(root, "src", "pwa"))) fs.copyFileSync(p
 {
   const dir = path.join(root, "code");
   fs.mkdirSync(dir, { recursive: true });
-  for (const fnName of ["whatsapp-bot", "customer-api", "whatsapp-send"]) {
+  for (const fnName of ["whatsapp-bot", "customer-api", "whatsapp-send", "bank-feed"]) {
     const fn = path.join(root, "supabase", "functions", fnName, "index.ts");
     if (fs.existsSync(fn)) fs.writeFileSync(path.join(dir, fnName + ".txt"), fs.readFileSync(fn, "utf8"));
   }

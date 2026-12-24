@@ -76,6 +76,8 @@
     ["sessions", "l997_sessions", "list"],
     // 🎁 أكواد الهدية التي أرسلها العملاء على واتساب (يضيفها المساعد، ويطبّقها النظام على باقة العميل)
     ["gift_claims", "l997_gift_claims", "list"],
+    // 🏦 حركات حساب البنك من إيميلات بنك السلام (تضيفها دالة bank-feed؛ النظام يضيف الربط والتصنيف فقط)
+    ["bank_tx", "l997_bank_tx", "list"],
   ].map(([name, key, type, o]) => ({ name, key, type, local: [], defaults: {}, keepRemoved: false, ...(o || {}) }));
   const byKey = {}, byName = {};
   COLLECTIONS.forEach((c) => { byKey[c.key] = c; byName[c.name] = c; });

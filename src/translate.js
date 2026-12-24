@@ -508,6 +508,7 @@
 "التغير": "Change",
 "التقارير": "Reports",
 "التقرير الشهري": "Monthly report",
+"البنك": "Bank",
 "التكرار": "Frequency",
 "الجرد": "Stock count",
 "الجوال": "Mobile",

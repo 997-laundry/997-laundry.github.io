@@ -773,6 +773,7 @@
   let ledger = load(KEYS.ledger, []);
   let activity = load(KEYS.activity, []);
   let customerPackages = load(KEYS.customerPackages, []);
+  let bankTx = load("l997_bank_tx", []); // 🏦 حركات حساب البنك من إيميلات بنك السلام (دالة bank-feed)
   let giftClaims = load("l997_gift_claims", []); // 🎁 أكواد هدية أرسلها العملاء على واتساب (من المساعد)
   let customGarments = load("l997_custom_garments", []);
 
@@ -1588,7 +1589,7 @@
     "l997_customer_packages", "l997_custom_garments", "l997_profile", "l997_branches",
     "l997_perm_matrix", "l997_expenses", "l997_inventory", "l997_purchases", "l997_suppliers",
     "l997_employees", "l997_attendance", "l997_payroll", "l997_closures", "l997_audit",
-    "l997_recurring_expenses", "l997_suspended_orders", "l997_stock_moves", "l997_security", "l997_shifts", "l997_gift_claims",
+    "l997_recurring_expenses", "l997_suspended_orders", "l997_stock_moves", "l997_security", "l997_shifts", "l997_gift_claims", "l997_bank_tx",
   ];
   document.getElementById("exportBackupBtn").addEventListener("click", () => {
     if (!can("export_data")) { denied(); return; }
@@ -2856,7 +2857,7 @@
     refresh: () => {
       const y = window.scrollY, x = window.scrollX, focusId = document.activeElement && document.activeElement.id;
       customers = load(KEYS.customers, []); orders = load(KEYS.orders, []); ledger = load(KEYS.ledger, []);
-      customerPackages = load(KEYS.customerPackages, []); suspendedOrders = load("l997_suspended_orders", []); shifts = load(SHIFT_KEY, []); giftClaims = load("l997_gift_claims", []);
+      customerPackages = load(KEYS.customerPackages, []); suspendedOrders = load("l997_suspended_orders", []); shifts = load(SHIFT_KEY, []); giftClaims = load("l997_gift_claims", []); bankTx = load("l997_bank_tx", []);
       try { applyGiftClaims(); } catch (e) { console.error(e); }
       if (window.L997Enterprise.reloadData) window.L997Enterprise.reloadData();
       if (reconcileDerived()) persistAll();
@@ -7066,6 +7067,145 @@
     openPage("reports");
   };
 
+
+  /* ============================= 🏦 كشف البنك (إيميلات بنك السلام) ============================= */
+  // دفعات النظام التي يُفترض أن تصل الحساب البنكي (BenefitPay / تحويل) — نفس قواعد لوحة مطابقة BenefitPay
+  function bankSidePays(fromInput, toInput, methods) {
+    const ok = (m) => methods.includes(m);
+    return [
+      ...orders.filter((o) => o.status !== "cancelled" && o.payment && ok(o.payment.method) && o.paymentConfirmed && Number(o.payment.paid) > 0 && FIN.inRange(FIN.orderPaidAt(o), fromInput, toInput))
+        .map((o) => ({ key: "o:" + o.id, at: FIN.orderPaidAt(o), who: (customers.find((c) => c.id === o.customerId) || {}).name || "—", what: `${lang !== "ar" ? "Order" : "طلب"} #${o.number}`, amount: round3(o.payment.paid), ref: o.payment.ref || "" })),
+      ...ledger.filter((t) => ok(t.method) && !t.orderId && !t.reversedBy && FIN.inRange(t.at, fromInput, toInput) && (t.type === "credit" || t.type === "package_purchase"))
+        .map((t) => ({ key: "l:" + t.id, at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: t.type === "package_purchase" ? (lang !== "ar" ? "Package" : "باقة") : (lang !== "ar" ? "Deposit / debt payment" : "إيداع / سداد دين"), amount: round3(t.type === "package_purchase" ? FIN.packagePrice(t, customerPackages) : t.amount), ref: t.ref || "" })),
+      ...ledger.filter((t) => ok(t.method) && t.orderId && t.settles && !t.reversedBy && t.type === "credit" && FIN.inRange(t.at, fromInput, toInput))
+        .map((t) => ({ key: "l:" + t.id, at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: (lang !== "ar" ? "Debt payment" : "سداد دين") + (t.note ? ` — ${t.note}` : ""), amount: round3(t.amount), ref: t.ref || "" })),
+    ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }
+  const BANK_MARKS = [
+    { id: "personal", ar: "سحب شخصي للمالك", en: "Owner's personal withdrawal" },
+    { id: "transfer", ar: "تحويل بين حساباتي", en: "Transfer between my accounts" },
+    { id: "refund", ar: "إرجاع مبلغ لعميل", en: "Refund to a customer" },
+    { id: "ignore", ar: "ليست من المغسلة (تجاهل)", en: "Not the laundry's (ignore)" },
+  ];
+  const bankAccountsAll = () => [...new Set(bankTx.map((x) => x.account).filter(Boolean))].sort();
+  function bankBizAccounts(matchedAccts) {
+    const set = settings.bankFeed && Array.isArray(settings.bankFeed.accounts) ? settings.bankFeed.accounts : null;
+    return set && set.length ? { list: set, auto: false } : { list: bankAccountsAll().filter((a) => matchedAccts.has(a)), auto: true };
+  }
+  function renderBankReport(content, fromInput, toInput) {
+    const en = lang !== "ar";
+    const L = (ar, e) => (en ? e : ar);
+    if (!bankTx.length) {
+      content.innerHTML = `<div class="panel"><div class="panel-header"><div><h3>🏦 ${L("كشف البنك", "Bank statement")}</h3><p>${L("لم تصل أي حركة من البنك بعد. شغّل سكربت Gmail مرة واحدة (أداة gmail-bank-feed) — بعدها كل إيميل من بنك السلام يدخل هنا خلال 5 دقائق ويُطابق مع الطلبات تلقائياً.", "No bank movements yet. Run the Gmail script once (gmail-bank-feed) — every Al Salam Bank e-mail then lands here within 5 minutes and is matched with orders automatically.")}</p></div></div></div>`;
+      return;
+    }
+    const wideFrom = FIN.addDays(fromInput, -7), wideTo = FIN.addDays(toInput, 7);
+    const pays = bankSidePays(wideFrom, wideTo, ["benefitpay", "bank_transfer"]);
+    const allIn = bankTx.filter((x) => x.dir === "in" && FIN.inRange(x.at, wideFrom, wideTo) && !(x.mark && x.mark.type === "ignore"));
+    const res = FIN.bankMatch(allIn, pays);
+    const matchedAccts = new Set(res.matches.map((m) => m.bank.account));
+    const biz = bankBizAccounts(matchedAccts);
+    const inBiz = (x) => biz.list.includes(x.account);
+    const inRange = (x) => FIN.inRange(x.at, fromInput, toInput);
+    const txs = bankTx.filter((x) => inBiz(x) && inRange(x));
+    const ins = txs.filter((x) => x.dir === "in"), outs = txs.filter((x) => x.dir === "out");
+    const sum = (a) => round3(a.reduce((s, x) => s + (Number(x.amount) || 0), 0));
+    const matches = res.matches.filter((m) => inBiz(m.bank) && inRange(m.bank));
+    const unB = res.unmatchedBank.filter((x) => inBiz(x) && inRange(x));
+    const unP = res.unmatchedPays.filter((p) => inRange(p));
+    const ignored = txs.filter((x) => x.dir === "in" && x.mark && x.mark.type === "ignore");
+    const unclassified = outs.filter((x) => !x.mark);
+    const lastBy = {};
+    bankTx.forEach((x) => { if (x.balanceAfter !== null && x.balanceAfter !== undefined && (!lastBy[x.account] || String(x.at) > String(lastBy[x.account].at))) lastBy[x.account] = x; });
+    const metric = (label, value, color, sub) => `<div class="metric-card"><div class="metric-top"><span>${label}</span></div><div class="metric-value"${color ? ` style="color:${color}"` : ""}>${value}</div>${sub ? `<div class="inv-muted" style="font-size:12px;margin-top:4px">${sub}</div>` : ""}</div>`;
+    const acctChip = (a) => `<label class="chip" style="display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border:1px solid var(--border);border-radius:999px;margin:2px"><input type="checkbox" data-bank-acct="${esc(a)}" ${biz.list.includes(a) ? "checked" : ""}> <b dir="ltr">…${esc(a)}</b>${lastBy[a] ? ` <span class="inv-muted">${money(lastBy[a].balanceAfter)}</span>` : ""}</label>`;
+    const candFor = (b) => res.unmatchedPays.filter((p) => Math.abs(new Date(p.at) - new Date(b.at)) <= 3 * 86400e3).sort((x, y) => Math.abs(x.amount - b.amount) - Math.abs(y.amount - b.amount) || Math.abs(new Date(x.at) - new Date(b.at)) - Math.abs(new Date(y.at) - new Date(b.at))).slice(0, 8);
+    const howLbl = { manual: L("ربط يدوي", "manual"), ref: L("رقم العملية", "reference"), amount: L("المبلغ والوقت", "amount & time"), combo: L("تحويل عن أكثر من دفعة", "one transfer, several payments"), late: L("نفس المبلغ لاحقاً", "same amount, later") };
+    const catOpts = FIN.EXPENSE_CATEGORIES.map((c) => `<option value="exp:${c.id}">🧾 ${esc(en ? c.en : c.ar)}</option>`).join("");
+    const markOpts = BANK_MARKS.filter((m) => m.id !== "ignore").map((m) => `<option value="mark:${m.id}">${esc(en ? m.en : m.ar)}</option>`).join("");
+    const markLabel = (x) => {
+      if (!x.mark) return "";
+      if (x.mark.type === "expense") { const c = FIN.EXPENSE_CATEGORIES.find((k) => k.id === x.mark.catId); return `🧾 ${esc(c ? (en ? c.en : c.ar) : x.mark.catId)}`; }
+      const m = BANK_MARKS.find((k) => k.id === x.mark.type); return esc(m ? (en ? m.en : m.ar) : x.mark.type);
+    };
+    const outByType = {};
+    outs.forEach((x) => { const k = x.mark ? (x.mark.type === "expense" ? "expense" : x.mark.type) : "none"; outByType[k] = round3((outByType[k] || 0) + (Number(x.amount) || 0)); });
+    content.innerHTML = `
+      <div class="panel"><div class="panel-header"><div><h3>🏦 ${L("كشف البنك — مطابقة تلقائية مع النظام", "Bank statement — matched with the system")}</h3>
+        <p>${L("من إيميلات بنك السلام. حسابات المغسلة:", "From Al Salam Bank e-mails. Laundry accounts:")} ${biz.auto ? `<span class="inv-muted">(${L("محددة تلقائياً من الحسابات التي تستقبل دفعات الطلبات", "picked automatically: accounts that receive order payments")})</span>` : ""}</p>
+        <div>${bankAccountsAll().map(acctChip).join("")}</div></div></div>
+        <div class="metrics-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+          ${metric(L("داخل الحساب", "Money in"), money(sum(ins)), "var(--success)", `${ins.length} ${L("تحويل", "transfers")}`)}
+          ${metric(L("طالع من الحساب", "Money out"), money(sum(outs)), "var(--danger)", `${outs.length} ${L("عملية", "movements")}`)}
+          ${metric(L("مطابق مع النظام", "Matched"), `${matches.length} / ${ins.length - ignored.length}`, "", money(sum(matches.map((m) => m.bank))))}
+          ${metric(L("وصل ومو مسجّل", "In bank, not in system"), money(sum(unB)), unB.length ? "var(--danger)" : "", `${unB.length} ${L("تحويل", "transfers")}`)}
+          ${metric(L("مسجّل وما وصل", "In system, not in bank"), money(sum(unP)), unP.length ? "var(--danger)" : "", `${unP.length} ${L("دفعة", "payments")}`)}
+          ${metric(L("طالع بدون تصنيف", "Unclassified out"), money(sum(unclassified)), unclassified.length ? "var(--danger)" : "", `${unclassified.length} ${L("عملية", "movements")}`)}
+        </div></div>
+      <div class="panel"><div class="panel-header"><div><h3>⚠️ ${L("وصل البنك وما له تسجيل في النظام", "Arrived in the bank with no record in the system")} (${unB.length})</h3><p>${L("اربطه بالدفعة الصحيحة، أو علّمه «ليس من المغسلة».", "Link it to the right payment, or mark it «not the laundry's».")}</p></div></div>
+        ${unB.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("الحساب", "Account")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("رقم العملية", "Reference")}</th><th>${L("ربط بـ", "Link to")}</th></tr></thead><tbody>
+        ${unB.map((b) => `<tr><td>${fmtDT(b.at)}</td><td dir="ltr">…${esc(b.account)}</td><td><b>${money(b.amount)}</b></td><td dir="ltr">${esc(b.ref || "—")}</td><td><select class="inv-search" style="margin:0;min-width:220px" data-bank-link="${esc(b.id)}"><option value="">${L("— اختر —", "— choose —")}</option>${candFor(b).map((p) => `<option value="${esc(p.key)}">${money(p.amount)} · ${esc(p.who)} · ${esc(p.what)} · ${fmtDT(p.at)}</option>`).join("")}<option value="ignore">🚫 ${L("ليس من المغسلة (تجاهل)", "Not the laundry's (ignore)")}</option></select></td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="inv-muted">✓ ${L("كل التحويلات مسجلة", "Every transfer is recorded")}</p>`}</div>
+      <div class="panel"><div class="panel-header"><div><h3>⚠️ ${L("مسجّل BenefitPay / تحويل في النظام وما وصل البنك", "Recorded as BenefitPay / transfer but not in the bank")} (${unP.length})</h3><p>${L("تأكد: هل انحط بالغلط بدل كاش؟ أو تحوّل لحساب ثاني؟", "Check: recorded instead of cash by mistake? Paid into another account?")}</p></div></div>
+        ${unP.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("العميل", "Customer")}</th><th>${L("عن", "For")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("رقم العملية", "Reference")}</th></tr></thead><tbody>
+        ${unP.map((p) => `<tr><td>${fmtDT(p.at)}</td><td>${esc(p.who)}</td><td>${esc(p.what)}</td><td><b>${money(p.amount)}</b></td><td dir="ltr">${esc(p.ref || "—")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="inv-muted">✓ ${L("كل الدفعات وصلت البنك", "Every payment reached the bank")}</p>`}</div>
+      <div class="panel"><div class="panel-header"><div><h3>↗️ ${L("الطالع من الحساب", "Money out of the account")} (${outs.length})</h3><p>${L("صنّف كل مبلغ: المصروف يُسجَّل في المصروفات تلقائياً ويدخل الأرباح والخسائر.", "Classify each one: an expense is added to Expenses automatically and counts in profit & loss.")}
+          ${Object.entries(outByType).map(([k, v]) => ` · ${k === "none" ? `<b style="color:var(--danger)">${L("بدون تصنيف", "unclassified")}</b>` : k === "expense" ? L("مصروفات", "expenses") : esc((BANK_MARKS.find((m) => m.id === k) || {})[en ? "en" : "ar"] || k)}: <b>${money(v)}</b>`).join("")}</p></div></div>
+        ${outs.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("الحساب", "Account")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("التصنيف", "Classification")}</th></tr></thead><tbody>
+        ${outs.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map((x) => `<tr><td>${fmtDT(x.at)}</td><td dir="ltr">…${esc(x.account)}</td><td><b>${money(x.amount)}</b></td><td>${x.mark ? `${markLabel(x)} <button type="button" class="link-btn" data-bank-unmark="${esc(x.id)}">✎</button>` : `<select class="inv-search" style="margin:0;min-width:220px" data-bank-mark="${esc(x.id)}"><option value="">${L("— صنّف —", "— classify —")}</option><optgroup label="${L("مصروف", "Expense")}">${catOpts}</optgroup>${markOpts}</select>`}</td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="inv-muted">${L("لا يوجد", "None")}</p>`}</div>
+      <details class="panel"><summary style="cursor:pointer"><b>✅ ${L("المطابق", "Matched")} (${matches.length})</b></summary>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("في النظام", "In the system")}</th><th>${L("طريقة المطابقة", "Matched by")}</th></tr></thead><tbody>
+        ${matches.slice().sort((a, b) => String(b.bank.at).localeCompare(String(a.bank.at))).map((m) => `<tr><td>${fmtDT(m.bank.at)}</td><td>${money(m.bank.amount)}</td><td>${m.pays.map((p) => `${esc(p.who)} · ${esc(p.what)} · ${money(p.amount)}`).join("<br>")}</td><td>${howLbl[m.how] || m.how}${m.how === "manual" ? ` <button type="button" class="link-btn" data-bank-unlink="${esc(m.bank.id)}">✖</button>` : ""}</td></tr>`).join("")}
+        </tbody></table></div></details>`;
+    const tx = (id) => bankTx.find((x) => x.id === id);
+    const saveTx = () => { save("l997_bank_tx", bankTx); persistAll(); renderReportsPage(); };
+    content.querySelectorAll("[data-bank-acct]").forEach((el) => el.addEventListener("change", () => {
+      if (!can("admin_settings")) { denied(); el.checked = !el.checked; return; }
+      const list = [...content.querySelectorAll("[data-bank-acct]")].filter((c) => c.checked).map((c) => c.dataset.bankAcct);
+      settings.bankFeed = { ...(settings.bankFeed || {}), accounts: list };
+      logActivity(`🏦 حسابات المغسلة في كشف البنك: ${list.map((a) => "…" + a).join("، ") || "—"}`);
+      persistAll(); renderReportsPage();
+    }));
+    content.querySelectorAll("[data-bank-link]").forEach((el) => el.addEventListener("change", () => {
+      const x = tx(el.dataset.bankLink), v = el.value;
+      if (!x || !v) return;
+      if (v === "ignore") { x.mark = { type: "ignore", by: me ? me.name : "", at: new Date().toISOString() }; logActivity(`🏦 تحويل ${money(x.amount)} (…${x.account}) — ليس من المغسلة`, x.amount); }
+      else { const p = pays.find((k) => k.key === v); x.link = { keys: [v], by: me ? me.name : "", at: new Date().toISOString() }; logActivity(`🏦 ربط تحويل ${money(x.amount)} بـ ${p ? `${p.what} — ${p.who} (${money(p.amount)})` : v}`, x.amount); }
+      saveTx();
+    }));
+    content.querySelectorAll("[data-bank-unlink]").forEach((el) => el.addEventListener("click", () => {
+      const x = tx(el.dataset.bankUnlink); if (!x) return;
+      delete x.link; logActivity(`🏦 إلغاء ربط تحويل ${money(x.amount)}`, x.amount); saveTx();
+    }));
+    content.querySelectorAll("[data-bank-mark]").forEach((el) => el.addEventListener("change", () => {
+      const x = tx(el.dataset.bankMark), v = el.value;
+      if (!x || !v) return;
+      const now = new Date().toISOString();
+      if (v.startsWith("exp:")) {
+        if (!can("add_expense")) { denied(); el.value = ""; return; }
+        const cat = FIN.EXPENSE_CATEGORIES.find((c) => c.id === v.slice(4)); if (!cat) return;
+        const e = window.L997Enterprise.addExpense({ catId: cat.id, group: cat.group, category: cat.ar, amount: round3(x.amount), method: "bank_transfer", note: `من كشف البنك (…${x.account})${x.ref ? ` — ${x.ref}` : ""}`, date: x.at, bankTxId: x.id });
+        x.mark = { type: "expense", catId: cat.id, expenseId: e.id, by: me ? me.name : "", at: now };
+        logActivity(`🏦 مصروف من كشف البنك: ${cat.ar} ${money(x.amount)}`, x.amount);
+      } else {
+        const m = BANK_MARKS.find((k) => k.id === v.slice(5)); if (!m) return;
+        x.mark = { type: m.id, by: me ? me.name : "", at: now };
+        logActivity(`🏦 حركة بنك ${money(x.amount)} (…${x.account}): ${m.ar}`, x.amount);
+      }
+      saveTx();
+    }));
+    content.querySelectorAll("[data-bank-unmark]").forEach((el) => el.addEventListener("click", () => {
+      const x = tx(el.dataset.bankUnmark); if (!x || !x.mark) return;
+      if (x.mark.type === "expense" && x.mark.expenseId) {
+        if (!can("add_expense")) { denied(); return; }
+        window.L997Enterprise.voidExpense(x.mark.expenseId, "تعديل تصنيف حركة بنكية", me ? me.name : "");
+      }
+      logActivity(`🏦 إلغاء تصنيف حركة بنك ${money(x.amount)}`, x.amount);
+      delete x.mark; saveTx();
+    }));
+  }
+
   function renderReportsPage() {
     if (!document.getElementById("reportFromDate").value) {
       const to = new Date(), from = new Date(); from.setDate(from.getDate() - 29);
@@ -7093,12 +7233,8 @@
     const row = (label, value, color, strong) => `<div class="dash-revexp-row"><span class="label">${strong ? `<strong>${label}</strong>` : label}</span><span class="value"${color ? ` style="color:${color}"` : ""}>${strong ? `<strong>${money(value)}</strong>` : money(value)}</span></div>`;
 
     // 💳 مطابقة BenefitPay: كل دفعة بـ Benefit في الفترة مع رقم العملية — للمقارنة مع كشف تطبيق BenefitPay
-    const bpRows = [
-      ...orders.filter((o) => o.status !== "cancelled" && o.payment && o.payment.method === "benefitpay" && o.paymentConfirmed && FIN.inRange(FIN.orderPaidAt(o), fromInput, toInput))
-        .map((o) => ({ at: FIN.orderPaidAt(o), who: (customers.find((c) => c.id === o.customerId) || {}).name || "—", what: `${lang !== "ar" ? "Order" : "طلب"} #${o.number}`, amount: round3(o.payment.paid), ref: o.payment.ref || "" })),
-      ...ledger.filter((t) => t.method === "benefitpay" && !t.orderId && !t.reversedBy && FIN.inRange(t.at, fromInput, toInput) && (t.type === "credit" || t.type === "package_purchase"))
-        .map((t) => ({ at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: t.type === "package_purchase" ? (lang !== "ar" ? "Package" : "باقة") : (lang !== "ar" ? "Deposit / debt payment" : "إيداع / سداد دين"), amount: round3(t.type === "package_purchase" ? FIN.packagePrice(t, customerPackages) : t.amount), ref: t.ref || "" })),
-    ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const bpRows = bankSidePays(fromInput, toInput, ["benefitpay"]);
+    if (activeReportType === "bank") { renderBankReport(content, fromInput, toInput); return; }
     const bpPanel = bpRows.length ? `<div class="panel"><div class="panel-header"><div><h3>💳 ${lang !== "ar" ? "BenefitPay payments — reconcile with the BenefitPay app" : "مدفوعات BenefitPay — طابقها مع كشف تطبيق BenefitPay"}</h3>
       <p>${bpRows.length} ${lang !== "ar" ? "payments" : "دفعة"} · <b>${money(bpRows.reduce((a, r) => a + r.amount, 0))}</b>${bpRows.some((r) => !r.ref) ? ` · <b style="color:var(--danger)">⚠ ${bpRows.filter((r) => !r.ref).length} ${lang !== "ar" ? "without a reference number" : "بدون رقم عملية"}</b>` : ""}</p></div></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>${lang !== "ar" ? "Time" : "الوقت"}</th><th>${lang !== "ar" ? "Customer" : "العميل"}</th><th>${lang !== "ar" ? "For" : "عن"}</th><th>${lang !== "ar" ? "Amount" : "المبلغ"}</th><th>${lang !== "ar" ? "Reference" : "رقم العملية"}</th></tr></thead>

@@ -463,5 +463,52 @@
     return out;
   }
 
-  return { CASH_METHODS, r3, LOYALTY_DEFAULT, loyaltyCfg, customerStats, localDay, todayStr, addDays, monthBounds, inRange, orderPaidAt, isSale, isUnpaidOpen, packagePrice, summarize, snapshot, allocateDebts, targetedPayments, customerSummary, packageUsage, EXPENSE_GROUPS, EXPENSE_CATEGORIES, expenseCategory, salaryDue, unclosedDays, shiftSummary };
+  /* ---------- 🏦 مطابقة كشف البنك مع مدفوعات النظام ----------
+     bank: [{ id, at, amount, ref, link }] تحويلات داخلة · pays: [{ key, at, amount, ref }] دفعات BenefitPay/تحويل في النظام
+     الترتيب: ربط يدوي ← رقم العملية ← نفس المبلغ بأقرب وقت (ساعة، 6، 24، 72) ← تحويل واحد عن أكثر من طلب (خلال 4 ساعات)
+     ← نفس المبلغ متأخر حتى 7 أيام (أو فرق تقريب ≤ 0.015). كل دفعة تُستخدم مرة واحدة فقط. */
+  function bankMatch(bank, pays) {
+    const ms = (x) => new Date(x).getTime() || 0;
+    const B = (bank || []).map((b) => ({ ...b, t: ms(b.at), amount: r3(b.amount) })).sort((a, b) => a.t - b.t);
+    const P = (pays || []).map((p) => ({ ...p, t: ms(p.at), amount: r3(p.amount) }));
+    const used = new Set(), out = new Map();
+    const normRef = (r) => String(r || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const take = (b, list, how) => { list.forEach((p) => used.add(p.key)); out.set(b.id, { bank: b, pays: list, how }); };
+    const free = (b) => !out.has(b.id);
+    B.forEach((b) => {
+      const keys = [].concat((b.link && b.link.keys) || []);
+      if (!keys.length) return;
+      const list = keys.map((k) => P.find((p) => p.key === k && !used.has(p.key))).filter(Boolean);
+      if (list.length) take(b, list, "manual");
+    });
+    B.forEach((b) => {
+      const r = normRef(b.ref);
+      if (!free(b) || r.length < 6) return;
+      const p = P.find((x) => !used.has(x.key) && normRef(x.ref).length >= 6 && (normRef(x.ref) === r || r.endsWith(normRef(x.ref)) || normRef(x.ref).endsWith(r)));
+      if (p) take(b, [p], "ref");
+    });
+    [1, 6, 24, 72].forEach((h) => B.forEach((b) => {
+      if (!free(b)) return;
+      const c = P.filter((p) => !used.has(p.key) && Math.abs(p.amount - b.amount) < 0.0005 && Math.abs(p.t - b.t) <= h * 3600e3);
+      if (c.length) take(b, [c.reduce((x, y) => (Math.abs(y.t - b.t) < Math.abs(x.t - b.t) ? y : x))], "amount");
+    }));
+    B.forEach((b) => {
+      if (!free(b)) return;
+      const c = P.filter((p) => !used.has(p.key) && p.amount < b.amount && Math.abs(p.t - b.t) <= 4 * 3600e3).sort((x, y) => Math.abs(x.t - b.t) - Math.abs(y.t - b.t)).slice(0, 12);
+      const pick = (start, k, sum, acc) => {
+        if (k === 0) return Math.abs(sum - b.amount) < 0.0015 ? acc : null;
+        for (let i = start; i < c.length; i++) { const r = pick(i + 1, k - 1, sum + c[i].amount, acc.concat(c[i])); if (r) return r; }
+        return null;
+      };
+      for (const k of [2, 3, 4]) { const r = pick(0, k, 0, []); if (r) { take(b, r, "combo"); break; } }
+    });
+    B.forEach((b) => {
+      if (!free(b)) return;
+      const c = P.filter((p) => !used.has(p.key) && Math.abs(p.amount - b.amount) <= 0.0155 && Math.abs(p.t - b.t) <= 7 * 86400e3);
+      if (c.length) take(b, [c.reduce((x, y) => (Math.abs(y.t - b.t) < Math.abs(x.t - b.t) ? y : x))], "late");
+    });
+    return { matches: [...out.values()], unmatchedBank: B.filter(free), unmatchedPays: P.filter((p) => !used.has(p.key)) };
+  }
+
+  return { CASH_METHODS, r3, LOYALTY_DEFAULT, loyaltyCfg, customerStats, localDay, todayStr, addDays, monthBounds, inRange, orderPaidAt, isSale, isUnpaidOpen, packagePrice, summarize, snapshot, allocateDebts, targetedPayments, customerSummary, packageUsage, EXPENSE_GROUPS, EXPENSE_CATEGORIES, expenseCategory, salaryDue, unclosedDays, shiftSummary, bankMatch };
 });
