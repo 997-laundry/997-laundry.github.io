@@ -71,7 +71,7 @@ function pkgTrips(cp, dlv) {
 }
 function dlvCfg(settings) {
   const d = settings.delivery || {}, n = (v, def) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? def : Math.max(0, Number(v)));
-  return { on: d.on !== false, fee: r3(n(d.fee, 0.5)), pkgFree: Math.floor(n(d.pkgFree, 4)), pkgFee: r3(n(d.pkgFee, 0.5)), freeOver: r3(n(d.freeOver, 0)) };
+  return { on: d.on !== false, fee: r3(n(d.fee, 0.5)), pkgFree: Math.floor(n(d.pkgFree, 4)), pkgFee: r3(n(d.pkgFee, 0.5)), freeOver: r3(n(d.freeOver, 0)), pkgRoute: d.pkgRoute !== false };
 }
 function botCfg(settings) {
   const b = settings.waBot || {};
@@ -142,7 +142,7 @@ function knowledge(settings, profile, garments) {
     `\nالباقات المسبقة الدفع (اعرض هذه فقط — لا تذكر أي باقة أو عرض خاص غير موجود في هذه القائمة):\n${pk.join("\n") || "- لا توجد باقات حالياً"}`,
     heavy.length ? `أوزان القطع في الباقات: ${heavy.join("، ")}. الأصناف الأخرى = قطعة واحدة.` : "",
     extras.length ? `خدمات إضافية: ${extras.join("، ")}` : "",
-    `\nالاستلام والتوصيل: ${dlv.on ? `متوفر. عميل بدون باقة: ${bd(dlv.fee)} للمشوار. عميل الباقة: مشاوير مجانية حسب باقته ثم ${bd(dlv.pkgFee)}.${dlv.freeOver > 0 ? ` مجاني للطلب من ${bd(dlv.freeOver)}.` : ""} أوقات الاستلام: صباحاً 8–12، ظهراً 12–4، مساءً 4–8، ليلاً 8–12.` : "غير متوفر حالياً."}`,
+    `\nالاستلام والتوصيل: ${dlv.on ? `متوفر. عميل بدون باقة: ${bd(dlv.fee)} للمشوار. عميل الباقة: مشاوير مجانية حسب باقته ثم ${bd(dlv.pkgFee)}${dlv.pkgRoute ? ` — إلا إذا كان على خط توصيلنا فالمشوار مجاني بدون رسوم حتى بعد ما تخلص مشاويره المجانية (الموظف يأكد إنه على الخط). هذي ميزة قوية لبيع الباقات: اذكرها بحماس كل ما عرضت الباقات أو قارنت بين الدفع بالقطعة والباقة` : ""}.${dlv.freeOver > 0 ? ` مجاني للطلب من ${bd(dlv.freeOver)}.` : ""} أوقات الاستلام: صباحاً 8–12، ظهراً 12–4، مساءً 4–8، ليلاً 8–12.` : "غير متوفر حالياً."}`,
     (() => { const bp = settings.benefitPay || {}, ib = String(bp.iban || "").replace(/\s+/g, "").toUpperCase().replace(/(.{4})/g, "$1 ").trim();
       return bp.number || ib ? `طرق الدفع: نقداً أو بالبطاقة عند الاستلام${bp.number ? `، أو BenefitPay على الرقم ${bp.number}${bp.name ? ` باسم ${bp.name}` : ""}` : ""}${ib ? `، أو تحويل للآيبان ${ib}` : ""} — مع كتابة رقم الطلب في ملاحظة التحويل.` : "الدفع: نقداً أو بالبطاقة أو BenefitPay عند الاستلام."; })(),
     cfg.areas ? `مناطق التوصيل: ${cfg.areas}` : "مناطق التوصيل: غير محددة في النظام — الموظف يؤكد التغطية عند تأكيد الموعد.",
@@ -247,7 +247,8 @@ async function giftCodeIn(D, shop, settings, text, cust) {
   }
   const defs = (settings.packageDefs || []).filter((d) => !(c.pkgIds || []).length ? !d.private : (c.pkgIds || []).includes(d.id));
   const shown = defs.filter((d) => !d.private).map((d) => `${d.name} (${d.pieceCount} قطعة بـ ${bd(d.price)} ← تصير ${Number(d.pieceCount) + Math.floor(Number(c.bonus) || 0)} قطعة)`);
-  return { code: String(c.code).toUpperCase(), bonus: Math.floor(Number(c.bonus) || 0), problem, packages: shown, hasPrivate: defs.some((d) => d.private), expiresAt: c.expiresAt || "", autoWa: c.autoWa !== false, pkgIds: c.pkgIds || [] };
+  const defsShown = defs.filter((d) => !d.private).map((d) => ({ name: d.name, pieces: Number(d.pieceCount) || 0, price: Number(d.price) || 0, trips: Number(d.dlvTrips) || 0, extra: String(d.bonus || "").trim() })).filter((d) => d.pieces > 0).sort((a, b) => a.pieces - b.pieces);
+  return { code: String(c.code).toUpperCase(), bonus: Math.floor(Number(c.bonus) || 0), problem, packages: shown, defsShown, hasPrivate: defs.some((d) => d.private), expiresAt: c.expiresAt || "", autoWa: c.autoWa !== false, pkgIds: c.pkgIds || [] };
 }
 // ⚡ the owner allowed WhatsApp activation for this code: activate it at once for whoever sends it (no AI needed) —
 // a claim record is added; the system adds the pieces to the customer's running package, or keeps them for the next package
@@ -277,7 +278,7 @@ async function claimGift(env, f, D, shop, settings, phone, cust, thread, contact
       msg = `✅ تم تفعيل الكود ${g.code}!\n🎁 انضافت لك *${g.bonus} قطعة مجاناً* على باقتك «${running.name}» — رصيدك صار ${Number(running.remainingPieces) + g.bonus} قطعة 🎉\nشكراً لثقتك بمغسلة 997 💙`;
       note = `🎁 كود الهدية ${g.code} تفعّل للعميل على واتساب: +${g.bonus} قطعة — تنضاف تلقائياً لباقته «${running.name}»`;
     } else {
-      msg = `✅ تم تفعيل الكود ${g.code} على رقمك!\n🎁 لك *${g.bonus} قطعة مجاناً* زيادة مع ${g.packages.length ? `\n${g.packages.map((x) => `• ${x}`).join("\n")}` : "باقتك"}\n\nالقطع المجانية تنضاف تلقائياً أول ما تشترك بالباقة 👌\nتبينا نستلم ملابسك من البيت؟ رد علينا باليوم والوقت المناسب لك 🚚`;
+      msg = giftSalesMsg(g, settings);
       note = `🎁 كود الهدية ${g.code} تفعّل للعميل على واتساب: +${g.bonus} قطعة — محجوزة له وتنضاف تلقائياً عند «بيع باقة»`;
     }
   }
@@ -287,6 +288,31 @@ async function claimGift(env, f, D, shop, settings, phone, cust, thread, contact
     catch (e) { console.error("gift reply", e && e.message); await D.post("wa_messages", { shop_id: shop, phone, dir: "note", who: "system", body: `⚠️ تعذّر إرسال رسالة تفعيل الكود: ${(e && e.message) || ""}`.slice(0, 500) }, "return=minimal").catch(() => {}); }
   }
   await D.patch(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}`, { waiting: true, unread: Math.max(0, (thread && thread.unread ? thread.unread : 1) - 1) }).catch(() => {});
+}
+// 🎁 activation reply that sells: Arabic then English — every eligible package with its pieces after the gift, the saving per piece,
+// free pickup, how to pay, and a one-word reply ("50") so the assistant can take the booking. No end date (the owner's choice).
+const bhd = (n) => `${r3(n).toFixed(3)} BHD`;
+function giftSalesMsg(g, settings) {
+  const ps = g.defsShown || [], b = g.bonus, bp = settings.benefitPay || {};
+  const first = ps[0], best = ps.find((d) => d.extra) || ps[Math.min(1, ps.length - 1)];
+  const per = (d, n) => r3(d.price / n).toFixed(3), off = first ? Math.round((1 - first.pieces / (first.pieces + b)) * 100) : 0;
+  const ar = [`🎁 مبروك! تم تفعيل الكود ${g.code} على رقمك ✅`, `لك *${b} قطعة مجاناً* زيادة مع باقات الغسيل والكوي:`, ""];
+  if (ps.length) {
+    ar.push(...ps.map((d) => `• ${d.pieces} قطعة ← *تصير ${d.pieces + b} قطعة* بـ ${bd(d.price)}${d.trips ? ` · 🚚 ${d.trips} مشاوير مجانية` : ""}${d.extra ? ` · 🛏️ ${d.extra}` : ""}`));
+    ar.push("", `💰 يعني القطعة تطلع لك بـ ${per(first, first.pieces + b)} بدل ${per(first, first.pieces)} — توفّر ${off}% 🔥`);
+  } else ar.push(...g.packages.map((x) => `• ${x}`));
+  const route = dlvCfg(settings).on && dlvCfg(settings).pkgRoute;
+  ar.push("🚚 نستلم من بيتك ونوصل لك — مجاناً ضمن الباقة", ...(route ? ["🛣️ وحتى لو خلصت مشاويرك المجانية، إذا كنت على خط توصيلنا نوصل لك مجاناً بدون أي رسوم"] : []), "⏳ الهدية لفترة محدودة، والقطع تنضاف تلقائياً أول ما تشترك 👌", "",
+    `💳 الدفع: ${bp.number ? `BenefitPay على ${bp.number}${bp.name ? ` (${bp.name})` : ""} أو ` : ""}كاش/بطاقة وقت الاستلام`,
+    ps.length ? `👈 رد علينا بعدد القطع (مثلاً «${first.pieces}»${best && best !== first ? ` أو «${best.pieces}»` : ""}) ونرتّب الاستلام اليوم 🚚` : "👈 رد علينا باليوم والوقت المناسب لك ونرتّب الاستلام 🚚");
+  const en = ["━━━━━━━━━━", `🎁 Congrats! Code ${g.code} is active on your number ✅`, `You get *${b} FREE extra pieces* with any Wash & Iron package:`];
+  if (ps.length) {
+    en.push(...ps.map((d) => `• ${d.pieces} → *${d.pieces + b} pieces* for ${bhd(d.price)}${d.trips ? ` · ${d.trips} free deliveries` : ""}`));
+    en.push(`💰 Only ${per(first, first.pieces + b)} BHD per piece instead of ${per(first, first.pieces)} — save ${off}% 🔥`);
+  }
+  en.push("🚚 Free home pickup & delivery · ⏳ Limited-time gift", ...(route ? ["🛣️ Even after your free trips, we deliver FREE when you're on our route"] : []), `💳 Pay by ${bp.number ? `BenefitPay ${bp.number}, ` : ""}cash or card at pickup`,
+    ps.length ? `👈 Reply with the number of pieces (e.g. «${first.pieces}») and we'll arrange pickup today 🚚` : "👈 Reply with a good day & time and we'll arrange pickup 🚚", "", "فريق 997 Laundry 💙 The 997 Laundry team");
+  return [...ar, "", ...en].join("\n");
 }
 const giftCtx = (g) => !g.problem
   ? ` 🎁 العميل أرسل كود الهدية ${g.code} وهو كود صالح: +${g.bonus} قطعة مجاناً عند شراء ${g.packages.length ? `إحدى هذه الباقات: ${g.packages.join("، ")}` : "الباقة الخاصة به (الموظف يوضح تفاصيلها)"}${g.expiresAt ? ` — صالح لين ${arDay(g.expiresAt)}` : ""}. هنّئه بفرح وأكد إن الكود صالح، وإن القطع المجانية تنضاف لباقته عند الشراء (الموظف يطبّقها في المحل أو عند الاستلام — الكود محفوظ في المحادثة)، ثم اسأله أي باقة يبي وتبينا نستلم ملابسه. لا تعرض أي كود آخر ولا باقة غير المذكورة.`
@@ -624,7 +650,9 @@ async function handleValue(env, deps, value) {
       const n0 = bhNow();
       const who = cust ? `العميل مسجّل: ${cust.name}${cust.area ? " — " + cust.area : ""}${cust.address ? " — " + cust.address : ""}.` : `عميل جديد غير مسجّل${thread && thread.name ? ` (اسمه في واتساب: ${thread.name})` : ""}.`;
       // context for this turn rides inside the customer's last message (works on every model; no system-role message)
-      const ctxText = `[سياق من النظام — ليس من العميل] الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift ? ` (العميل أرسل سابقاً في المحادثة كود الهدية ${ctx.gift.code} الصالح: +${ctx.gift.bonus} قطعة — يُضاف تلقائياً لطلب الاستلام.)` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
+      // language of THIS message decides the reply (the history is mostly Arabic campaign messages, which pulled English customers into Arabic)
+      const enMsg = !media && !/[\u0600-\u06FF]/.test(text) && (String(text).match(/[A-Za-z]{2,}/g) || []).length >= 2;
+      const ctxText = `[سياق من النظام — ليس من العميل]${enMsg ? " ⚠️ رسالة العميل الأخيرة مكتوبة بالإنجليزية بالكامل: ردك عليها لازم يكون بالإنجليزية فقط (English only)، حتى لو رسائلنا السابقة في المحادثة كانت بالعربي." : ""} الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift ? ` (العميل أرسل سابقاً في المحادثة كود الهدية ${ctx.gift.code} الصالح: +${ctx.gift.bonus} قطعة — يُضاف تلقائياً لطلب الاستلام.)` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
       const last = msgs[msgs.length - 1];
       if (last && last.role === "user") last.content = [{ type: "text", text: ctxText }, ...(typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content)];
       else msgs.push({ role: "user", content: ctxText });

@@ -1413,6 +1413,7 @@ body.auth-locked .top-logout{display:none!important}
                   <label><span data-en="Package trip fee after the free ones (BD)">رسوم المشوار للباقة بعد المجاني (د.ب)</span><input id="dlvPkgFeeSetting" type="text" inputmode="decimal" /></label>
                   <label><span data-en="Free delivery for orders from (BD) — 0 = off">توصيل مجاني للطلب من (د.ب) — 0 = لا يوجد</span><input id="dlvFreeOverSetting" type="text" inputmode="decimal" /></label>
                 </div>
+                <label class="check-line" style="margin-top:8px"><input id="dlvPkgRouteSetting" type="checkbox" /> <span data-en="🛣️ Package customers: free trip when they're on our delivery route (even after their free trips are used)">🛣️ عملاء الباقات: المشوار مجاني إذا كانوا على خط التوصيل (حتى بعد ما تخلص مشاويرهم المجانية)</span></label>
               </div>
               <div class="bp-box" style="border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--panel-soft);margin-bottom:12px">
                 <strong>💳 BenefitPay</strong>
@@ -5622,7 +5623,7 @@ root.toQR997 = exports.toQR;
     const x = EXTRAS_DEFAULT.find((e) => e.id === id); return x ? t(x.key) : id;
   }
   // سطر إضافة للعرض: التوصيل المجاني يظهر «مجاني» بدل 0.000
-  const extraLabel = (l) => extraName(l.id) + (l.free === "package" ? (lang !== "ar" ? " (package — free)" : " (ضمن الباقة)") : l.free === "threshold" ? (lang !== "ar" ? " (free over limit)" : " (مجاني فوق الحد)") : "");
+  const extraLabel = (l) => extraName(l.id) + (l.free === "package" ? (lang !== "ar" ? " (package — free)" : " (ضمن الباقة)") : l.free === "threshold" ? (lang !== "ar" ? " (free over limit)" : " (مجاني فوق الحد)") : l.free === "route" ? (lang !== "ar" ? " (package — on our route, free)" : " (باقة — على خط التوصيل، مجاني)") : "");
   const extraVal = (l) => (l.free && !(Number(l.total) > 0) ? (lang !== "ar" ? "Free" : "مجاني") : money(l.total));
   /* ============ الاستلام والتوصيل ============
      كل مشوار (استلام من البيت أو توصيل للبيت) = رحلة. عميل الباقة: عدد رحلات مجانية بالشهر ثم رسوم مخفّضة.
@@ -5630,8 +5631,10 @@ root.toQR997 = exports.toQR;
   if (!settings.delivery) { settings.delivery = { on: true, fee: 0.5, pkgFree: 4, pkgFee: 0.5, freeOver: 0 }; save(KEYS.settings, settings); }
   function dlvCfg() {
     const d = settings.delivery || {}, n = (v, def) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? def : Math.max(0, Number(v)));
-    return { on: d.on !== false, fee: round3(n(d.fee, 0.5)), pkgFree: Math.floor(n(d.pkgFree, 4)), pkgFee: round3(n(d.pkgFee, 0.5)), freeOver: round3(n(d.freeOver, 0)) };
+    return { on: d.on !== false, fee: round3(n(d.fee, 0.5)), pkgFree: Math.floor(n(d.pkgFree, 4)), pkgFee: round3(n(d.pkgFee, 0.5)), freeOver: round3(n(d.freeOver, 0)), pkgRoute: d.pkgRoute !== false };
   }
+  // 🛣️ package customers: once their free trips are used, a trip that is on our delivery route is still free (staff tick it on the order)
+  const ROUTE_AR = "🛣️ وحتى لو خلصت مشاويرك المجانية، إذا كنت على خط توصيلنا نوصل لك مجاناً بدون أي رسوم", ROUTE_EN = "🛣️ Even after your free trips are used, if you're on our delivery route we deliver FREE — no charge";
   // سطور الإضافات بالسعر الحالي: «لكل قطعة» = الكمية بعدد قطع الطلب، وإلا مرة واحدة للطلب
   function extrasLines(ids, pieces) {
     return ids.map((id) => {
@@ -5649,7 +5652,7 @@ root.toQR997 = exports.toQR;
   let role = "worker"; // owner | manager | accountant | worker — البدء بأقل صلاحية دائماً؛ الترقية لمالك/مدير تتطلب كلمة المرور
   let draftItems = [];
   let draftExtras = new Set();
-  const blankDelivery = () => ({ pickup: false, drop: false, address: "", date: "", slot: "", reqId: null });
+  const blankDelivery = () => ({ pickup: false, drop: false, route: false, address: "", date: "", slot: "", reqId: null });
   let draftDelivery = blankDelivery();
   let draftCustomerId = null;
   let currentQty = 1;
@@ -9652,7 +9655,7 @@ root.toQR997 = exports.toQR;
       },
       package: {
         ar: () => `هلا والله ${n} 🎟\nتم تفعيل باقتك «${d.pkg}» بنجاح ✅\n\n👕 عدد القطع: ${d.pieces}\n🧺 تشمل: ${d.garments}\n💰 قيمة الباقة: ${d.price} (${d.method})${d.bonus ? `\n🎁 هدية الباقة: ${d.bonus}` : ""}${d.rules ? `\n📌 ${d.rules}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nتُخصم القطع تلقائياً من باقتك مع كل طلب، وبنبلغك بالمتبقي في كل مرة 😊\n${SIGN.ar}`,
-        en: () => `Hi ${n} 🎟\nYour package «${d.pkg}» is now active ✅\n\n👕 Pieces: ${d.pieces}\n🧺 Covers: ${d.garments}\n💰 Package price: ${d.price} (${d.method})${d.bonus ? `\n🎁 Bonus: ${d.bonus}` : ""}${d.rules ? `\n📌 ${d.rules}` : ""}\n\nPieces are deducted automatically with each order, and we'll tell you what's left every time 😊\n${SIGN.en}`,
+        en: () => `Hi ${n} 🎟\nYour package «${d.pkg}» is now active ✅\n\n👕 Pieces: ${d.pieces}\n🧺 Covers: ${d.garments}\n💰 Package price: ${d.price} (${d.method})${d.bonus ? `\n🎁 Bonus: ${d.bonus}` : ""}${d.rules ? `\n📌 ${d.rules}` : ""}${d.dlv ? `\n🚚 ${d.dlv}` : ""}\n\nPieces are deducted automatically with each order, and we'll tell you what's left every time 😊\n${SIGN.en}`,
         ur: () => `السلام علیکم ${n} 🎟\nآپ کا پیکیج «${d.pkg}» فعال ہو گیا ✅\n\n👕 قطعات: ${d.pieces}\n🧺 شامل: ${d.garments}\n💰 پیکیج کی قیمت: ${d.price} (${d.method})${d.bonus ? `\n🎁 تحفہ: ${d.bonus}` : ""}${d.rules ? `\n📌 ${d.rules}` : ""}\n\nہر آرڈر کے ساتھ قطعات خودبخود کم ہوں گی اور ہم ہر بار باقی تعداد بتائیں گے 😊\n${SIGN.ur}`,
       },
       due: {
@@ -12030,7 +12033,7 @@ root.toQR997 = exports.toQR;
       if (on) on.checked = w.on; if (tp) tp.value = w.template;
       if (st) { const s = welcomeStats(); st.textContent = w.on ? DL(`✅ أُرسلت لـ ${s.sent} عميل جديد${s.waiting ? ` · ⏳ ${s.waiting} بانتظار (قالب ${w.template} لازم يكون Active)` : ""}`, `✅ Sent to ${s.sent} new customers${s.waiting ? ` · ⏳ ${s.waiting} waiting (template ${w.template} must be Active)` : ""}`) : ""; } }
     { const d = dlvCfg(); const set = (id, v) => { const el = document.getElementById(id); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
-      set("dlvOnSetting", d.on); set("dlvFeeSetting", d.fee.toFixed(3)); set("dlvPkgFreeSetting", d.pkgFree); set("dlvPkgFeeSetting", d.pkgFee.toFixed(3)); set("dlvFreeOverSetting", d.freeOver.toFixed(3)); }
+      set("dlvOnSetting", d.on); set("dlvFeeSetting", d.fee.toFixed(3)); set("dlvPkgFreeSetting", d.pkgFree); set("dlvPkgFeeSetting", d.pkgFee.toFixed(3)); set("dlvFreeOverSetting", d.freeOver.toFixed(3)); set("dlvPkgRouteSetting", d.pkgRoute); }
 
     const body = document.getElementById("pricesBody");
     body.innerHTML = allGarments().map((g) => {
@@ -12365,9 +12368,9 @@ root.toQR997 = exports.toQR;
     }
     if (document.getElementById("dlvOnSetting")) {
       const num = (id) => Math.max(0, Number(normDigits(document.getElementById(id).value)) || 0);
-      const nd = { on: document.getElementById("dlvOnSetting").checked, fee: round3(num("dlvFeeSetting")), pkgFree: Math.floor(num("dlvPkgFreeSetting")), pkgFee: round3(num("dlvPkgFeeSetting")), freeOver: round3(num("dlvFreeOverSetting")) };
+      const nd = { on: document.getElementById("dlvOnSetting").checked, fee: round3(num("dlvFeeSetting")), pkgFree: Math.floor(num("dlvPkgFreeSetting")), pkgFee: round3(num("dlvPkgFeeSetting")), freeOver: round3(num("dlvFreeOverSetting")), pkgRoute: document.getElementById("dlvPkgRouteSetting") ? document.getElementById("dlvPkgRouteSetting").checked : true };
       const od = dlvCfg();
-      if (JSON.stringify(od) !== JSON.stringify(nd)) logActivity(`تعديل إعدادات التوصيل: ${nd.on ? "مفعّل" : "متوقف"} — الرحلة ${money(nd.fee)} — الباقة ${nd.pkgFree} مجاناً/شهر ثم ${money(nd.pkgFee)} — مجاني فوق ${nd.freeOver > 0 ? money(nd.freeOver) : "لا يوجد"}`);
+      if (JSON.stringify(od) !== JSON.stringify(nd)) logActivity(`تعديل إعدادات التوصيل: ${nd.on ? "مفعّل" : "متوقف"} — الرحلة ${money(nd.fee)} — الباقة ${nd.pkgFree} مجاناً/شهر ثم ${money(nd.pkgFee)} — مجاني فوق ${nd.freeOver > 0 ? money(nd.freeOver) : "لا يوجد"} — خط التوصيل لعملاء الباقات ${nd.pkgRoute ? "مجاني" : "برسوم"}`);
       settings.delivery = nd;
     }
     persistAll();
@@ -12848,7 +12851,7 @@ root.toQR997 = exports.toQR;
         logActivity(`${cust.name} اشترى باقة «${def.name}» (${ot.pieces} قطعة، ${money(ot.price)})${offerLine ? ` — ${offerLine}` : ""}`, ot.price);
         toast(`تم تفعيل باقة «${def.name}» للعميل — ${ot.pieces} قطعة متاحة${offer ? ` (🎉 ${offer.title})` : ""}${gift ? ` (🎁 +${giftN} بالكود ${gift.code})` : ""}`);
         waPrompt(`✓ تم تفعيل باقة «${def.name}»`, `هل ترسل تأكيد الباقة للعميل على واتساب؟`, "📲 إرسال تأكيد الباقة", () => {
-          openWhatsApp(cust.phone, waMsg("package", { name: cust.name, pkg: def.name, pieces: ot.bonus ? `${ot.pieces} (${def.pieceCount} + ${ot.bonus} ${gift ? (lang === "ar" ? (ot.bonus - giftN ? "هدية العرض والكود 🎁" : "هدية الكود 🎁") : "bonus 🎁") : lang === "ar" ? "هدية العرض" : "offer bonus"}${gift ? "" : " 🎉"})` : ot.pieces, garments: garmentsLabel(def.garments, 6), price: money(ot.price), method: paymentLabel(v.method), bonus: [def.bonus, offer ? (lang === "ar" ? `🎉 ${offer.title}${ot.pct ? ` — خصم ${ot.pct}%` : ""}` : `🎉 ${offer.titleEn || offer.title}${ot.pct ? ` — ${ot.pct}% off` : ""}`) : ""].filter(Boolean).join(" + "), rules: pkgRulesText(def), dlv: [dlvCfg().on && pkgTrips(cp).n > 0 ? (lang === "ar" ? `${pkgTrips(cp).n} مشاوير استلام/توصيل مجانية ${pkgTrips(cp).period === "total" ? "طوال مدة الباقة" : "كل شهر"}` : `${pkgTrips(cp).n} free pickup/delivery trips ${pkgTrips(cp).period === "total" ? "for the whole package" : "every month"}`) : "", cp.expiresAt ? (lang === "ar" ? `⏳ الباقة صالحة حتى ${cp.expiresAt}` : `⏳ Valid until ${cp.expiresAt}`) : "", cp.schedule ? (lang === "ar" ? `📅 موعد استلامك الثابت: كل ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}` : `📅 Your regular pickup: every ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}`) : ""].filter(Boolean).join("\n") }));
+          openWhatsApp(cust.phone, waMsg("package", { name: cust.name, pkg: def.name, pieces: ot.bonus ? `${ot.pieces} (${def.pieceCount} + ${ot.bonus} ${gift ? (lang === "ar" ? (ot.bonus - giftN ? "هدية العرض والكود 🎁" : "هدية الكود 🎁") : "bonus 🎁") : lang === "ar" ? "هدية العرض" : "offer bonus"}${gift ? "" : " 🎉"})` : ot.pieces, garments: garmentsLabel(def.garments, 6), price: money(ot.price), method: paymentLabel(v.method), bonus: [def.bonus, offer ? (lang === "ar" ? `🎉 ${offer.title}${ot.pct ? ` — خصم ${ot.pct}%` : ""}` : `🎉 ${offer.titleEn || offer.title}${ot.pct ? ` — ${ot.pct}% off` : ""}`) : ""].filter(Boolean).join(" + "), rules: pkgRulesText(def), dlv: [dlvCfg().on && pkgTrips(cp).n > 0 ? (lang === "ar" ? `${pkgTrips(cp).n} مشاوير استلام/توصيل مجانية ${pkgTrips(cp).period === "total" ? "طوال مدة الباقة" : "كل شهر"}` : `${pkgTrips(cp).n} free pickup/delivery trips ${pkgTrips(cp).period === "total" ? "for the whole package" : "every month"}`) : "", dlvCfg().on && dlvCfg().pkgRoute ? (lang === "ar" ? ROUTE_AR : ROUTE_EN) : "", cp.expiresAt ? (lang === "ar" ? `⏳ الباقة صالحة حتى ${cp.expiresAt}` : `⏳ Valid until ${cp.expiresAt}`) : "", cp.schedule ? (lang === "ar" ? `📅 موعد استلامك الثابت: كل ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}` : `📅 Your regular pickup: every ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}`) : ""].filter(Boolean).join("\n") }));
           logActivity(`إرسال تأكيد باقة واتساب — ${cust.name} — ${def.name}`);
         });
         renderCustomersPage();
@@ -12905,6 +12908,7 @@ root.toQR997 = exports.toQR;
       let free = null, unit = hasPkg ? cfg.pkgFee : cfg.fee, pkgId;
       const src = pool.find((x) => x.left > 0);
       if (hasPkg && src) { free = "package"; src.left--; unit = 0; pkgId = src.id; }
+      else if (hasPkg && cfg.pkgRoute && legs.route && unit > 0) { free = "route"; unit = 0; }
       else if (cfg.freeOver > 0 && orderValue >= cfg.freeOver) { free = "threshold"; unit = 0; }
       else if (!(unit > 0)) free = "threshold";
       lines.push({ id: "dlv_" + leg, per: "order", qty: 1, unit: round3(unit), total: round3(unit), free: free || undefined, pkgId });
@@ -12944,11 +12948,13 @@ root.toQR997 = exports.toQR;
         <input id="dlvAddress" type="text" value="${esc(d.address)}" placeholder="${E ? "📍 Address: area, block, road, house — or a map link" : "📍 العنوان: المنطقة، مجمع، طريق، منزل — أو رابط الموقع"}" />
         <div class="pos-dlv-row"><input id="dlvDate" type="date" value="${esc(d.date)}" /><select id="dlvSlot"><option value="">⏰ ${E ? "Time" : "الوقت"}</option>${DLV_SLOTS.map((x) => `<option value="${x.v}" ${x.v === d.slot ? "selected" : ""}>${E ? x.en : x.ar}</option>`).join("")}</select></div>
       </div>
+      <label class="pos-urgent-toggle pos-extra-toggle" id="dlvRouteWrap" style="display:none"><input type="checkbox" id="dlvRoute" ${d.route ? "checked" : ""} /> 🛣️ ${E ? "On our delivery route — free for package customers" : "على خط التوصيل — مجاني لمشترك الباقة"}</label>
       <div class="pos-dlv-quote" id="dlvQuote"></div>`;
     const on = () => { d.pickup = box.querySelector("#dlvPickup").checked; d.drop = box.querySelector("#dlvDrop").checked; box.querySelector(".pos-dlv-more").style.display = d.pickup || d.drop ? "" : "none"; updateSummary(); };
     box.querySelector("#dlvPickup").addEventListener("change", on);
     box.querySelector("#dlvUnlink")?.addEventListener("click", () => { Object.assign(d, { reqId: null, noLink: draftCustomerId, pickup: false }); renderPosDelivery(); updateSummary(); });
     box.querySelector("#dlvDrop").addEventListener("change", on);
+    box.querySelector("#dlvRoute").addEventListener("change", (e) => { d.route = e.target.checked; updateSummary(); });
     box.querySelector("#dlvAddress").addEventListener("input", (e) => { d.address = e.target.value.trim(); });
     box.querySelector("#dlvDate").addEventListener("change", (e) => { d.date = e.target.value; });
     box.querySelector("#dlvSlot").addEventListener("change", (e) => { d.slot = e.target.value; });
@@ -12960,9 +12966,12 @@ root.toQR997 = exports.toQR;
     if (!draftCustomerId) { el.innerHTML = `<span class="section-note">${E ? "Pick the customer to see the delivery fee" : "اختر العميل لمعرفة رسوم التوصيل"}</span>`; return; }
     const b = draftBase(), q = deliveryQuote(draftCustomerId, draftDelivery, round3(b.itemsTotal + extrasTotalOf(b.extras.filter((l) => !String(l.id).startsWith("dlv_")))));
     const head = q.hasPkg
-      ? (E ? `🎟 Package customer — ${tripPeriodWord(q.st).toLowerCase()}: <b>${q.used}</b> of <b>${q.quota}</b>${q.used >= q.quota ? ` · then ${money(cfg.pkgFee)} per trip` : ""}` : `🎟 عميل باقة — ${tripPeriodWord(q.st)}: <b>${q.used}</b> من <b>${q.quota}</b>${q.used >= q.quota ? ` · بعدها ${money(cfg.pkgFee)} للمشوار` : ""}`)
+      ? (E ? `🎟 Package customer — ${tripPeriodWord(q.st).toLowerCase()}: <b>${q.used}</b> of <b>${q.quota}</b>${q.used >= q.quota ? ` · then ${money(cfg.pkgFee)} per trip${cfg.pkgRoute ? " (free if on our route 🛣️)" : ""}` : ""}` : `🎟 عميل باقة — ${tripPeriodWord(q.st)}: <b>${q.used}</b> من <b>${q.quota}</b>${q.used >= q.quota ? ` · بعدها ${money(cfg.pkgFee)} للمشوار${cfg.pkgRoute ? " (مجاني إذا على خط التوصيل 🛣️)" : ""}` : ""}`)
       : (E ? `Small fee ${money(cfg.fee)} per trip${cfg.freeOver > 0 ? ` · 🎁 free for orders from ${money(cfg.freeOver)}` : ""}` : `رسوم رمزية ${money(cfg.fee)} للمشوار${cfg.freeOver > 0 ? ` · 🎁 مجاني للطلبات من ${money(cfg.freeOver)}` : ""}`);
-    const freeTxt = (f) => (E ? (f === "package" ? "Free ✓ (package)" : "Free ✓") : f === "package" ? "مجاني ✓ (ضمن الباقة)" : "مجاني ✓");
+    const freeTxt = (f) => (E ? (f === "package" ? "Free ✓ (package)" : f === "route" ? "Free ✓ (on our route)" : "Free ✓") : f === "package" ? "مجاني ✓ (ضمن الباقة)" : f === "route" ? "مجاني ✓ (على خط التوصيل)" : "مجاني ✓");
+    // 🛣️ the "on our route" tick only matters for a package customer whose free trips are used up
+    const rw = document.getElementById("dlvRouteWrap");
+    if (rw) rw.style.display = q.hasPkg && cfg.pkgRoute && (draftDelivery.pickup || draftDelivery.drop) && q.lines.some((l) => l.free === "route" || !l.free) ? "" : "none";
     const lines = q.lines.map((l) => `<div class="pos-dlv-line"><span>${esc(extraName(l.id))}</span><b class="${l.free ? "free" : ""}">${l.free ? freeTxt(l.free) : money(l.total)}</b></div>`).join("");
     el.innerHTML = `<div class="pos-dlv-info">${head}</div>${lines}`;
   }
@@ -12973,7 +12982,7 @@ root.toQR997 = exports.toQR;
   function pkgBadge(custId) {
     if (!custId || !activePackagesForCustomer(custId).length) return "";
     const cfg = dlvCfg(), left = tripState(custId).left;
-    return `<span class="dlv-pkg">🎟 ${DL("باقة", "Package")} · ${left > 0 ? DL(`${left} مشاوير مجانية متبقية`, `${left} free trips left`) : DL(`انتهت المجانية — ${money(cfg.pkgFee)}`, `free trips used — ${money(cfg.pkgFee)}`)}</span>`;
+    return `<span class="dlv-pkg">🎟 ${DL("باقة", "Package")} · ${left > 0 ? DL(`${left} مشاوير مجانية متبقية`, `${left} free trips left`) : DL(`انتهت المجانية — ${money(cfg.pkgFee)}${cfg.pkgRoute ? " · مجاني على الخط 🛣️" : ""}`, `free trips used — ${money(cfg.pkgFee)}${cfg.pkgRoute ? " · free on our route 🛣️" : ""}`)}</span>`;
   }
   const tripFeeText = (custId) => {
     const l = deliveryQuote(custId, { pickup: true }, 0).lines[0];
@@ -13581,8 +13590,8 @@ root.toQR997 = exports.toQR;
       const allWi = defs.length && defs.every((d) => d.serviceType === "washiron"), allIron = defs.length && defs.every((d) => d.serviceType === "iron");
       const pkAr = !(gc.pkgIds || []).length ? "أي باقة من باقاتنا" : allWi ? "أي باقة من باقات الغسيل والكوي" : allIron ? "أي باقة من باقات الكوي" : `باقة ${defs.map((d) => d.name).join("، ")}`;
       const pkEn = !(gc.pkgIds || []).length ? "any of our packages" : allWi ? "any Wash & Iron package" : allIron ? "any Iron package" : `our ${defs.map((d) => d.name).join(", ")} package${defs.length > 1 ? "s" : ""}`;
-      const ar = `${n ? `هلا والله ${n}` : "هلا والله"} 🎁\nيسعدنا في مغسلة 997 نهديك *${gc.bonus} قطعة إضافية مجاناً* عند حجز ${pkAr} ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك\nالكوي علينا والكشخة عليك 😎`;
-      const enT = `${n ? `Hi ${n}` : "Hi"} 🎁\nWe'd love to gift you *${gc.bonus} FREE extra pieces* when you book ${pkEn} at 997 Laundry ✨\n\n👈 Just send us the code *${gc.code}* here on WhatsApp — it's activated instantly ✅\n🧺 Packages from ${cheap ? `${Number(cheap.price).toFixed(3)} BHD` : ""} · 🚚 home pickup & delivery`;
+      const ar = `${n ? `هلا والله ${n}` : "هلا والله"} 🎁\nيسعدنا في مغسلة 997 نهديك *${gc.bonus} قطعة إضافية مجاناً* عند حجز ${pkAr} ✨\n\n👈 بس أرسل لنا الكود *${gc.code}* هنا على الواتساب، ويتفعّل لك على طول ✅\n🧺 الباقات تبدأ من ${cheap ? money(cheap.price) : ""} · 🚚 نستلم من بيتك ونوصل لك${dlvCfg().on && dlvCfg().pkgRoute ? `\n${ROUTE_AR}` : ""}\nالكوي علينا والكشخة عليك 😎`;
+      const enT = `${n ? `Hi ${n}` : "Hi"} 🎁\nWe'd love to gift you *${gc.bonus} FREE extra pieces* when you book ${pkEn} at 997 Laundry ✨\n\n👈 Just send us the code *${gc.code}* here on WhatsApp — it's activated instantly ✅\n🧺 Packages from ${cheap ? `${Number(cheap.price).toFixed(3)} BHD` : ""} · 🚚 home pickup & delivery${dlvCfg().on && dlvCfg().pkgRoute ? `\n${ROUTE_EN}` : ""}`;
       return `${ar}\n\n━━━━━━━━━━\n\n${enT}\n\n📲 ${tap}\n${SIGN.ar} · ${SIGN.en}`;
     }
     if (kind === "custom") return String(opt.text || "").replace(/\{(name|الاسم)\}/g, n).replace(/\{(points|النقاط)\}/g, fmtPts(st.points)).replace(/\{(owed|المتبقي)\}/g, money(st.owed)).replace(/\{(tier|الفئة)\}/g, tierLabel(st)) + `\n${SIG}`;

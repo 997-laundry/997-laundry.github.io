@@ -79,8 +79,17 @@ function check(name, cond, detail) {
   const l3 = o3.extras.find((l) => l.id === "dlv_drop");
   check("after 4 free trips this month, the next package trip costs 0.500", o2.extras.filter((l) => l.free === "package").length === 2 && l3 && !l3.free && l3.total === 0.5 && /4<\/b> من <b>4|4 من 4|بعدها/.test(q5), JSON.stringify({ l3, q5 }));
 
+  /* 🛣️ package customer with no free trips left, on our delivery route: the staff tick makes the trip free */
+  await fresh(); await pick("33220001"); await page.click('#posProductGrid [data-cloth="shirt"]'); await page.check("#dlvDrop"); await wait(100);
+  check("🛣️ «on our route» tick shows for a package customer whose free trips are used", await page.isVisible("#dlvRoute"));
+  await page.check("#dlvRoute"); await wait(100);
+  const qr = await page.textContent("#dlvQuote");
+  const oR = await saveOrder(), lR = oR.extras.find((l) => l.id === "dlv_drop");
+  check("🛣️ …and the trip is saved free (on our route), nothing charged", lR && lR.free === "route" && lR.total === 0 && /خط التوصيل/.test(qr), JSON.stringify({ lR, qr }));
+
   /* customer without a package pays 0.500 per trip */
   await fresh(); await pick("33220002"); await page.click('#posProductGrid [data-cloth="shirt"]'); await page.check("#dlvDrop"); await wait(100);
+  check("🛣️ no «on our route» tick for a customer without a package", !(await page.isVisible("#dlvRoute")));
   check("regular customer: 0.500 delivery added to the total (0.400 + 0.500 = 0.900)", /0\.900/.test(await page.textContent("#summaryTotal")), await page.textContent("#summaryTotal"));
   await page.fill("#dlvAddress", "https://maps.app.goo.gl/abc123");
   const o4 = await saveOrder();

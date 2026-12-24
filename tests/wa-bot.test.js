@@ -709,7 +709,8 @@ test("⚡ gift code with WhatsApp activation: activated at once for anyone who s
   let claims = w.recs.filter((r) => r.collection === "gift_claims");
   assert.equal(claims.length, 1); assert.equal(claims[0].data.customerId, "c1"); assert.equal(claims[0].data.bonus, 15); assert.equal(claims[0].data.status, "new");
   const m1 = w.sent[w.sent.length - 1].text.body;
-  assert.match(m1, /تم تفعيل الكود FREE15/); assert.match(m1, /15 قطعة مجاناً/); assert.match(m1, /Package 50ps.*تصير 65 قطعة/); assert.doesNotMatch(m1, /B-spc/);
+  assert.match(m1, /تم تفعيل الكود FREE15/); assert.match(m1, /15 قطعة مجاناً/); assert.match(m1, /50 قطعة ← \*تصير 65 قطعة\*/); assert.doesNotMatch(m1, /B-spc/);
+  assert.match(m1, /توفّر 23%/); assert.match(m1, /Congrats! Code FREE15 is active/); assert.match(m1, /50 → \*65 pieces\*/); assert.match(m1, /رد علينا بعدد القطع/); assert.match(m1, /خط توصيلنا نوصل لك مجاناً/); assert.match(m1, /FREE when you.re on our route/); assert.doesNotMatch(m1, /2027|لين /);
   assert.equal(ai.calls.length, 0, "no AI needed");
   assert.ok(w.msgs.some((m) => m.dir === "note" && /FREE15 تفعّل/.test(m.body)));
   // sent again: not claimed twice
@@ -731,4 +732,14 @@ test("⚡ gift code with WhatsApp activation: activated at once for anyone who s
   w2.recs.push({ shop_id: SHOP, deleted: false, collection: "customer_packages", record_id: "cpA", data: { id: "cpA", customerId: "c1", defId: "p50", name: "Package 50ps", remainingPieces: 20, totalPieces: 50 } });
   await handle(hook(inbound("97333111111", "FREE15")), ENV, { fetch: w2.f, ai: fakeAI([text("x")]) });
   assert.match(w2.sent[w2.sent.length - 1].text.body, /على باقتك «Package 50ps» — رصيدك صار 35 قطعة/);
+});
+
+test("🌐 a message written fully in English is answered in English, even when the chat history is Arabic", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([text("No problem at all!"), text("ok")]);
+  await handle(hook(inbound("97333111111", "No need, sir. The code was activated by mistake.")), ENV, { fetch: w.f, ai });
+  const last = ai.calls[0].messages[ai.calls[0].messages.length - 1];
+  assert.match(last.content[0].text, /English only/);
+  await handle(hook(inbound("97333111111", "ok thanks حبيبي")), ENV, { fetch: w.f, ai });
+  const l2 = ai.calls[1].messages[ai.calls[1].messages.length - 1];
+  assert.doesNotMatch(l2.content[0].text, /English only/);
 });
