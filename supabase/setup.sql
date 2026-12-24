@@ -93,6 +93,7 @@ insert into public.collection_rules (collection, read_roles, write_roles) values
   ('ledger',             '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('customer_packages',  '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('suspended_orders',   '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
+  ('gift_claims',        '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('shifts',             '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('attendance',         '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
   ('activity',           '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
