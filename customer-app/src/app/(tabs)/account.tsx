@@ -53,6 +53,8 @@ export default function AccountScreen() {
         </Row>
       </Card>
       <Pressable onPress={() => Linking.openURL(`${SITE_URL}privacy.html`)} style={{ marginTop: 16 }}><T color={C.blue} w="b">🔒 {t("privacy")}</T></Pressable>
+      <Pressable onPress={() => Linking.openURL(`${SITE_URL}terms.html`)} style={{ marginTop: 10 }}><T color={C.blue} w="b">📄 {t("terms")}</T></Pressable>
+      <Pressable onPress={() => Linking.openURL(`${SITE_URL}terms.html#refunds`)} style={{ marginTop: 10 }}><T color={C.blue} w="b">↩️ {t("refunds")}</T></Pressable>
       <View style={{ height: 18 }} />
       <Btn kind="danger" title={t("logout")} onPress={out} />
       <T size={12} color={C.faint} center style={{ marginTop: 14 }}>{t("version")} {Constants.expoConfig?.version || "1.0.0"}</T>

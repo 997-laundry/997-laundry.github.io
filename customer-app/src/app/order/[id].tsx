@@ -10,6 +10,7 @@ import { BillLines, Progress, statusColor } from "../../components/OrderCard";
 import { C } from "../../lib/theme";
 import { fmtDate, money } from "../../lib/i18n";
 import type { Order } from "../../lib/types";
+import { PayButton } from "../../components/Pay";
 
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,6 +36,7 @@ export default function OrderScreen() {
         </Row>
         <T color={C.muted} size={13} style={{ marginTop: 4 }}>{fmtDate(o.createdAt, lang)}{o.urgent ? ` · ${t("urgent")}` : ""}</T>
         {o.status !== "cancelled" ? <Progress o={o} /> : null}
+        {o.status !== "cancelled" && o.owed > 0 ? <PayButton kind="order" id={o.id} amount={o.owed} title={t("payOrder")} /> : null}
       </Card>
 
       {o.status === "ready" && !(o.delivery && o.delivery.drop) ? (

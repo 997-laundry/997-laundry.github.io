@@ -22,6 +22,13 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
     const ord = (id, num, paid, h, ref) => ({ id, number: num, customerId: "c1", status: "delivered", items: [{ clothingId: "shirt", serviceId: "iron", qty: 1, unit: paid, total: paid }], payment: { subtotal: paid, total: paid, paid, method: "benefitpay", outstanding: 0, ...(ref ? { ref } : {}) }, paymentConfirmed: true, paidAt: H(h), createdAt: H(h + 1), statusHistory: [] });
     localStorage.setItem("l997_orders", JSON.stringify([
       ord("o1", "00001", 2.8, 30, "ABCO260000000001"), ord("o2", "00002", 0.56, 20), ord("o3", "00003", 1.4, 20), ord("o4", "00004", 3.5, 10),
+      { id: "o9", number: "00009", customerId: "c1", status: "received", payLater: true, items: [{ clothingId: "shirt", serviceId: "iron", qty: 1, unit: 1.5, total: 1.5 }], payment: { subtotal: 1.5, total: 1.5, paid: 0, method: "unpaid", outstanding: 1.5 }, paymentConfirmed: false, createdAt: H(3), statusHistory: [] },
+    ]));
+    localStorage.setItem("l997_settings", JSON.stringify({ packageDefs: [{ id: "p50", name: "غسيل وكوي 50", serviceType: "washiron", pieceCount: 50, price: 16.9, validDays: 60, dlvTrips: 4, dlvPeriod: "total", garments: [] }] }));
+    localStorage.setItem("l997_online_payments", JSON.stringify([
+      { id: "pay_aaaaaaaaaaaaaaaaaaaaaaaa_ok", kind: "paid", payId: "pay_aaaaaaaaaaaaaaaaaaaaaaaa", customerId: "c1", target: "owed", amount: 2, ref: "BPREF1", method: "benefitpay", paidAt: H(2) },
+      { id: "pay_cccccccccccccccccccccccc_ok", kind: "paid", payId: "pay_cccccccccccccccccccccccc", customerId: "c1", target: "order", orderId: "o9", orderNumber: "00009", amount: 1.5, ref: "BPREF3", method: "benefitpay", paidAt: H(1) },
+      { id: "pay_bbbbbbbbbbbbbbbbbbbbbbbb_ok", kind: "paid", payId: "pay_bbbbbbbbbbbbbbbbbbbbbbbb", customerId: "c1", target: "package", packageId: "p50", packageName: "غسيل وكوي 50", pieces: 55, amount: 16.9, ref: "BPREF2", method: "benefitpay", paidAt: H(1) },
     ]));
     localStorage.setItem("l997_bank_tx", JSON.stringify([
       { id: "als_1", dir: "in", amount: 2.8, account: "55220000", ref: "ABCO260000000001", at: H(29), balanceAfter: 10, source: "gmail" },
@@ -38,6 +45,21 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   await page.fill("#au_name", "Owner"); await page.fill("#au_user", "owner"); await page.fill("#au_pw", PW); await page.fill("#au_pw2", PW);
   await page.click("#au_form button[type=submit]"); await page.check("#au_saved"); await page.click("#au_next");
   await page.waitForSelector("body:not(.auth-locked)");
+  // 💳 BenefitPay payments made in the customer app (verified by the server) are recorded once, automatically
+  await wait(400);
+  let led = await ls("l997_ledger") || [];
+  const cr = led.find((t) => t.id === "olp_pay_aaaaaaaaaaaaaaaaaaaaaaaa"), pk = led.find((t) => t.id === "olp_pay_bbbbbbbbbbbbbbbbbbbbbbbb");
+  check("online payment → credit in the customer's account", cr && cr.type === "credit" && cr.amount === 2 && cr.method === "benefitpay" && cr.online === true, JSON.stringify(cr));
+  check("customer balance went up by the payment", (await ls("l997_customers")).find((c) => c.id === "c1").balance === 2);
+  const cps = (await ls("l997_customer_packages")) || [];
+  check("online package purchase → package active with its pieces and expiry", pk && pk.type === "package_purchase" && pk.price === 16.9 && cps.some((p) => p.id === "olpk_pay_bbbbbbbbbbbbbbbbbbbbbbbb" && p.totalPieces === 55 && p.remainingPieces === 55 && p.expiresAt), JSON.stringify(cps));
+  await page.reload(); await page.waitForSelector("body:not(.auth-locked)").catch(() => {}); await wait(500);
+  if (await page.$("#au_user")) { await page.fill("#au_user", "owner"); await page.fill("#au_pw", PW); await page.press("#au_pw", "Enter"); await page.waitForSelector("body:not(.auth-locked)"); await wait(400); }
+  led = await ls("l997_ledger") || [];
+  const o9 = (await ls("l997_orders")).find((o) => o.id === "o9");
+  check("order paid in advance online → marked paid by BenefitPay (nothing to collect at pickup)", o9.paymentConfirmed === true && o9.payment.method === "benefitpay" && o9.payment.paid === 1.5 && o9.payment.online === true, JSON.stringify(o9.payment));
+  check("never recorded twice (reload / second device)", led.filter((t) => String(t.id).startsWith("olp_")).length === 2 && (await ls("l997_customers")).find((c) => c.id === "c1").balance === 2 && (await ls("l997_orders")).find((o) => o.id === "o9").payment.paid === 1.5);
+  check("activity log names the online payment", (await page.evaluate(() => localStorage.getItem("l997_activity") || "")).includes("ببنفت باي من التطبيق"));
   await page.evaluate(() => document.querySelector('.nav-item[data-page="reports"]').click()); await wait(200);
   await page.evaluate(() => document.querySelector('#reportTypeTabs [data-report="bank"]').click()); await wait(300);
   const txt = () => page.textContent("#reportContent");

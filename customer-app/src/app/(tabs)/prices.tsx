@@ -3,6 +3,7 @@ import React, { useMemo, useState } from "react";
 import { Linking, TextInput, View } from "react-native";
 import { useSession } from "../../lib/session";
 import { Badge, Btn, Card, Chip, Divider, Loading, Row, Screen, Section, T, useDir } from "../../components/ui";
+import { PayButton } from "../../components/Pay";
 import { C, F, R } from "../../lib/theme";
 import { money } from "../../lib/i18n";
 import { SHOP_WHATSAPP } from "../../lib/config";
@@ -62,6 +63,7 @@ export default function PricesScreen() {
               {p.trips ? <Badge label={`🚚 ${p.trips} ${t("trips")}`} color={C.blue} bg={C.soft} /> : null}
               {p.bonus ? <Badge label={`🎁 ${p.bonus}`} color={C.gold} bg={C.goldSoft} /> : null}
             </Row>
+            <PayButton kind="package" id={p.id} amount={p.offer ? p.offer.price : p.price} title={t("buyPkg")} />
             <Btn kind="ghost" icon="💬" title={t("subscribe")} style={{ marginTop: 12, minHeight: 44 }}
               onPress={() => Linking.openURL(`https://wa.me/${wa}?text=${encodeURIComponent(lang === "ar" ? `هلا، أبي أشترك في ${p.name} (${money(p.offer ? p.offer.price : p.price, lang)})${p.offer ? ` ضمن ${p.offer.title}` : ""}` : `Hi, I'd like to subscribe to ${p.name} (${money(p.offer ? p.offer.price : p.price, lang)})${p.offer ? ` with the ${p.offer.titleEn || p.offer.title}` : ""}`)}`)} />
           </Card>

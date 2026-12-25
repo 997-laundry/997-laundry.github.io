@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts, Tajawal_400Regular, Tajawal_500Medium, Tajawal_700Bold, Tajawal_800ExtraBold } from "@expo-google-fonts/tajawal";
 import { SessionProvider, useSession } from "../lib/session";
+import { PayProvider } from "../lib/pay";
 import { Loading } from "../components/ui";
 import { C } from "../lib/theme";
 
@@ -39,7 +40,7 @@ export default function Root() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <SessionProvider>{loaded ? <Gate /> : <View style={{ flex: 1, backgroundColor: C.bg }} />}</SessionProvider>
+      <SessionProvider><PayProvider>{loaded ? <Gate /> : <View style={{ flex: 1, backgroundColor: C.bg }} />}</PayProvider></SessionProvider>
     </SafeAreaProvider>
   );
 }

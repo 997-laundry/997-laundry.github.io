@@ -299,3 +299,112 @@ test("⚡ urgent: pickup and delivery requests marked urgent for today (staff se
   const h = (await call(handle, w, { action: "home", token })).body;
   assert.ok(h.requests.every((x) => x.urgent === true));
 });
+
+/* ===================== 💳 BenefitPay in the app (through Tap Payments) ===================== */
+function payWorld() {
+  const w = world();
+  const charges = {}; const sent = [];
+  const base = w.f;
+  w.f = async (url, opt = {}) => {
+    const res = (b, s = 200) => new Response(JSON.stringify(b), { status: s });
+    if (url.startsWith("https://api.tap.company/v2/charges")) {
+      if ((opt.method || "GET") === "POST") {
+        assert.equal(opt.headers.Authorization, "Bearer sk_test_abcdefghijklmnop");
+        const b = JSON.parse(opt.body); sent.push(b);
+        const id = "chg_TS" + String(sent.length).padStart(10, "0");
+        charges[id] = { id, status: "INITIATED", amount: b.amount, currency: b.currency, metadata: b.metadata, reference: { transaction: b.reference.transaction, payment: "BPREF" + sent.length }, transaction: { url: "https://checkout.tap.company/?mode=page&token=" + id } };
+        return res(charges[id]);
+      }
+      const id = decodeURIComponent(url.split("/charges/")[1]);
+      return charges[id] ? res(charges[id]) : res({ errors: [{ code: "1100" }] }, 404);
+    }
+    // the database refuses a second row with the same key, like the real primary key
+    if (url.includes("/rest/v1/records") && opt.method === "POST") {
+      const b = JSON.parse(opt.body);
+      if (w.recs.some((r) => r.collection === b.collection && r.record_id === b.record_id)) return res({ code: "23505" }, 409);
+    }
+    return base(url, opt);
+  };
+  return { w, charges, sent };
+}
+const PENV = { ...ENV, TAP_SECRET_KEY: "sk_test_abcdefghijklmnop" };
+const pcall = (handle, w, body, env = PENV, url = "https://x/functions/v1/customer-api") => handle(new Request(url, { method: "POST", body: JSON.stringify(body) }), env, { fetch: w.f }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+test("💳 payment is off until the gateway key is set; the app then hides the button", async () => {
+  const handle = await load(), { w } = payWorld();
+  const { token } = await signIn(handle, w, "97333111111");
+  assert.deepEqual((await pcall(handle, w, { action: "pay_info" }, ENV)).body, { on: false, methods: [] });
+  assert.equal((await pcall(handle, w, { action: "pay_start", kind: "owed", token }, ENV)).status, 503);
+  assert.equal((await pcall(handle, w, { action: "pay_info" })).body.on, true);
+});
+
+test("💳 pay what I owe: amount comes from MY file (never from the app), BenefitPay page returned, recorded only after the gateway says CAPTURED, once", async () => {
+  const handle = await load(), { w, charges, sent } = payWorld();
+  const { token } = await signIn(handle, w, "97333111111");
+  await pcall(handle, w, { action: "pay_start", kind: "owed", token }); // a first attempt the customer abandoned
+  const r = (await pcall(handle, w, { action: "pay_start", kind: "owed", amount: 0.001, token })).body;
+  assert.equal(sent[1].amount, 1.2, "the server's own figure (debt 1.200), the app's amount is ignored");
+  assert.equal(sent[1].currency, "BHD"); assert.equal(sent[1].source.id, "src_benefitpay");
+  assert.equal(sent[1].customer.phone.number, "33111111"); assert.equal(sent[1].metadata.c, "c1");
+  assert.match(sent[1].redirect.url, /^https:\/\/997-laundry\.github\.io\/app\/\?pay=pay_[0-9a-f]{24}$/);
+  assert.match(r.url, /^https:\/\/checkout\.tap\.company\//);
+  // not paid yet → nothing recorded
+  assert.equal((await pcall(handle, w, { action: "pay_check", id: r.id, token })).body.status, "pending");
+  assert.equal(w.recs.filter((x) => x.collection === "online_payments" && x.data.kind === "paid").length, 0);
+  // someone else cannot read my payment
+  const other = await signIn(handle, w, "97333222222");
+  assert.equal((await pcall(handle, w, { action: "pay_check", id: r.id, token: other.token })).status, 404);
+  // paid at the gateway → recorded once, whether the return link or the webhook arrives first, or both, twice
+  const chId = Object.keys(charges)[1]; charges[chId].status = "CAPTURED";
+  assert.deepEqual((await pcall(handle, w, { id: chId, status: "CAPTURED" }, PENV, "https://x/functions/v1/customer-api?tap=1")).body, { ok: true });
+  assert.equal((await pcall(handle, w, { action: "pay_check", id: r.id, token })).body.status, "paid");
+  await pcall(handle, w, { id: chId }, PENV, "https://x/functions/v1/customer-api?tap=1");
+  const paid = w.recs.filter((x) => x.collection === "online_payments" && x.data.kind === "paid");
+  assert.equal(paid.length, 1);
+  assert.deepEqual({ amount: paid[0].data.amount, c: paid[0].data.customerId, target: paid[0].data.target, ref: paid[0].data.ref, method: paid[0].data.method }, { amount: 1.2, c: "c1", target: "owed", ref: "BPREF2", method: "benefitpay" });
+});
+
+test("💳 a forged or altered payment is never recorded: wrong amount, other currency, unknown charge, fake webhook body", async () => {
+  const handle = await load(), { w, charges } = payWorld();
+  const { token } = await signIn(handle, w, "97333111111");
+  const r = (await pcall(handle, w, { action: "pay_start", kind: "owed", token })).body;
+  const chId = Object.keys(charges)[0];
+  charges[chId].status = "CAPTURED"; charges[chId].amount = 0.1; // paid less than asked
+  assert.equal((await pcall(handle, w, { action: "pay_check", id: r.id, token })).body.status, "failed");
+  charges[chId].amount = 1.2; charges[chId].currency = "USD";
+  assert.equal((await pcall(handle, w, { action: "pay_check", id: r.id, token })).body.status, "failed");
+  // a webhook that claims CAPTURED for a charge the gateway doesn't know → ignored
+  await pcall(handle, w, { id: "chg_FAKE00000000", status: "CAPTURED", amount: 1.2, metadata: { pay: r.id } }, PENV, "https://x/functions/v1/customer-api?tap=1");
+  assert.equal(w.recs.filter((x) => x.collection === "online_payments" && x.data.kind === "paid").length, 0);
+  // nothing to pay → refused (customer 2 owes nothing on account... their order is in progress)
+  const other = await signIn(handle, w, "97333222222");
+  assert.equal((await pcall(handle, w, { action: "pay_start", kind: "owed", token: other.token })).status, 400);
+});
+
+test("💳 buy a package in the app: public price from Settings (private packages refused), pieces stored for activation", async () => {
+  const handle = await load(), { w, charges, sent } = payWorld();
+  const { token } = await signIn(handle, w, "97333111111");
+  assert.equal((await pcall(handle, w, { action: "pay_start", kind: "package", packageId: "bs", token })).status, 400, "private package");
+  assert.equal((await pcall(handle, w, { action: "pay_start", kind: "package", packageId: "nope", token })).status, 400);
+  const r = (await pcall(handle, w, { action: "pay_start", kind: "package", packageId: "p50", token })).body;
+  assert.equal(sent[0].amount, 16.9);
+  charges[Object.keys(charges)[0]].status = "CAPTURED";
+  const c = (await pcall(handle, w, { action: "pay_check", id: r.id, token })).body;
+  assert.deepEqual([c.status, c.target, c.packageName], ["paid", "package", "غسيل وكوي 50 قطعة"]);
+  const p = w.recs.find((x) => x.collection === "online_payments" && x.data.kind === "paid").data;
+  assert.deepEqual([p.packageId, p.pieces, p.amount], ["p50", 50, 16.9]);
+});
+
+test("💳 pay one order (WhatsApp link, also before it is ready): amount = what is left on MY order; someone else's order refused", async () => {
+  const handle = await load(), { w, charges, sent } = payWorld();
+  w.recs.push({ shop_id: SHOP, deleted: false, collection: "orders", record_id: "o9", data: { id: "o9", number: "00009", customerId: "c1", status: "received", items: [{ clothingId: "thob_cotton", serviceId: "washiron", qty: 4, total: 2 }], payment: { total: 2, paid: 0, method: "unpaid" }, payLater: true, createdAt: "2026-11-03T10:00:00Z" } });
+  const { token } = await signIn(handle, w, "97333111111");
+  assert.equal((await pcall(handle, w, { action: "pay_start", kind: "order", orderId: "o2", token })).status, 400, "another customer's order");
+  const r = (await pcall(handle, w, { action: "pay_start", kind: "order", orderId: "o9", token })).body;
+  assert.equal(sent[0].amount, 2);
+  charges[Object.keys(charges)[0]].status = "CAPTURED";
+  const c = (await pcall(handle, w, { action: "pay_check", id: r.id, token })).body;
+  assert.deepEqual([c.status, c.target, c.orderNumber], ["paid", "order", "00009"]);
+  const p = w.recs.find((x) => x.collection === "online_payments" && x.data.kind === "paid").data;
+  assert.deepEqual([p.orderId, p.orderNumber, p.amount], ["o9", "00009", 2]);
+});

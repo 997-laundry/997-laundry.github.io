@@ -114,7 +114,8 @@ insert into public.collection_rules (collection, read_roles, write_roles) values
   ('stock_moves',        '{owner,manager,accountant}',        '{owner,manager,accountant}'),
   ('closures',           '{owner,manager,accountant}',        '{owner,manager}'),
   ('sessions',           '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}'),
-  ('bank_tx',            '{owner,manager,accountant}',        '{owner,manager,accountant}')
+  ('bank_tx',            '{owner,manager,accountant}',        '{owner,manager,accountant}'),
+  ('online_payments',    '{owner,manager,accountant,worker}', '{owner,manager,accountant,worker}')
 on conflict (collection) do update set read_roles = excluded.read_roles, write_roles = excluded.write_roles;
 
 -- ---------- helpers ----------

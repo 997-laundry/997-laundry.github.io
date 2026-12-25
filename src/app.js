@@ -773,7 +773,10 @@
   let ledger = load(KEYS.ledger, []);
   let activity = load(KEYS.activity, []);
   let customerPackages = load(KEYS.customerPackages, []);
-  let bankTx = load("l997_bank_tx", []); // 🏦 حركات حساب البنك من إيميلات بنك السلام (دالة bank-feed)
+  let bankTx = load("l997_bank_tx", []);
+  let onlinePays = load("l997_online_payments", []);
+  let onlinePayOn = false; // يُعرف من الخادم: زر «أرسل رابط دفع بنفت باي» يظهر فقط إذا بوابة الدفع مفعّلة
+  setTimeout(() => { try { if (window.L997Cloud && window.L997Cloud.onlinePayOn) window.L997Cloud.onlinePayOn().then((v) => { onlinePayOn = !!v; }); } catch (e) { /* offline */ } }, 3000); // 💳 دفعات أونلاين من تطبيق العملاء (بنفت باي عبر Tap) — الخادم يضيفها بعد التحقق // 🏦 حركات حساب البنك من إيميلات بنك السلام (دالة bank-feed)
   let giftClaims = load("l997_gift_claims", []); // 🎁 أكواد هدية أرسلها العملاء على واتساب (من المساعد)
   let customGarments = load("l997_custom_garments", []);
 
@@ -1589,7 +1592,7 @@
     "l997_customer_packages", "l997_custom_garments", "l997_profile", "l997_branches",
     "l997_perm_matrix", "l997_expenses", "l997_inventory", "l997_purchases", "l997_suppliers",
     "l997_employees", "l997_attendance", "l997_payroll", "l997_closures", "l997_audit",
-    "l997_recurring_expenses", "l997_suspended_orders", "l997_stock_moves", "l997_security", "l997_shifts", "l997_gift_claims", "l997_bank_tx",
+    "l997_recurring_expenses", "l997_suspended_orders", "l997_stock_moves", "l997_security", "l997_shifts", "l997_gift_claims", "l997_bank_tx", "l997_online_payments",
   ];
   document.getElementById("exportBackupBtn").addEventListener("click", () => {
     if (!can("export_data")) { denied(); return; }
@@ -2857,8 +2860,9 @@
     refresh: () => {
       const y = window.scrollY, x = window.scrollX, focusId = document.activeElement && document.activeElement.id;
       customers = load(KEYS.customers, []); orders = load(KEYS.orders, []); ledger = load(KEYS.ledger, []);
-      customerPackages = load(KEYS.customerPackages, []); suspendedOrders = load("l997_suspended_orders", []); shifts = load(SHIFT_KEY, []); giftClaims = load("l997_gift_claims", []); bankTx = load("l997_bank_tx", []);
+      customerPackages = load(KEYS.customerPackages, []); suspendedOrders = load("l997_suspended_orders", []); shifts = load(SHIFT_KEY, []); giftClaims = load("l997_gift_claims", []); bankTx = load("l997_bank_tx", []); onlinePays = load("l997_online_payments", []);
       try { applyGiftClaims(); } catch (e) { console.error(e); }
+      try { applyOnlinePays(); } catch (e) { console.error(e); }
       if (window.L997Enterprise.reloadData) window.L997Enterprise.reloadData();
       if (reconcileDerived()) persistAll();
       if (me) { const fresh = emps().find((e) => e.id === me.id); if (fresh) me = fresh; }
@@ -3743,6 +3747,7 @@
   }
   function renderDashboard() {
     try { applyGiftClaims(); } catch (e) { console.error(e); }
+    try { applyOnlinePays(); } catch (e) { console.error(e); }
     if (!document.getElementById("dashFromDate").value) applyDashPreset("month");
     const c = computeCounts();
     const fromInput = document.getElementById("dashFromDate").value, toInput = document.getElementById("dashToDate").value;
@@ -4325,6 +4330,47 @@
       n++;
     });
     if (n) { save("l997_gift_claims", giftClaims); persistAll(); }
+    return n;
+  }
+
+  // 💳 دفعة أونلاين من تطبيق العملاء: الخادم تحقق منها عند بوابة الدفع (Tap — بنفت باي) وأضافها مرة واحدة.
+  // تُسجَّل هنا تلقائياً: سداد المستحق = إيداع في حساب العميل (يسدد ديونه بنفس محرك الحسابات)، وشراء باقة = تفعيل الباقة.
+  // رقم الحركة ثابت (olp_ + رقم الدفعة) فلا تُسجَّل مرتين حتى لو فتح النظام أكثر من جهاز.
+  function applyOnlinePays() {
+    if (!me || !onlinePays.length) return 0;
+    let n = 0;
+    onlinePays.filter((p) => p.kind === "paid" && p.payId && Number(p.amount) > 0).forEach((p) => {
+      const lid = "olp_" + p.payId;
+      if (ledger.some((t) => t.id === lid) || orders.some((o) => o.payment && o.payment.onlinePayId === p.payId)) return;
+      const c = customers.find((x) => x.id === p.customerId); if (!c) return;
+      const amount = round3(p.amount), at = p.paidAt || new Date().toISOString(), ref = normRef(p.ref) || undefined;
+      const def = p.target === "package" ? (settings.packageDefs || []).find((d) => d.id === p.packageId) : null;
+      const ord = p.target === "order" ? orders.find((o) => o.id === p.orderId && o.customerId === c.id && o.status !== "cancelled") : null;
+      if (ord && !ord.paymentConfirmed && Math.abs(round3(Number(ord.payment.total) || 0) - amount) < 0.0005) {
+        // paid in advance (before collection): the order becomes paid by BenefitPay — nothing to collect at pickup
+        Object.assign(ord.payment, { method: "benefitpay", paid: amount, outstanding: 0, ref, online: true, onlinePayId: p.payId });
+        Object.assign(ord, { paymentConfirmed: true, paidAt: at, payLater: false, updatedAt: new Date().toISOString() });
+        logActivity(`💳 ${c.name} دفع طلب #${ord.number} مسبقاً ببنفت باي من التطبيق (${money(amount)}) — صار مدفوعاً`, amount);
+      } else if (ord) {
+        // order already on account → a payment that settles it (same as «collect remaining on the order»)
+        c.balance = round3(c.balance + amount);
+        ledger.unshift({ id: lid, byId: "", customerId: c.id, type: "credit", amount, balanceAfter: c.balance, method: "benefitpay", ref, online: true, note: `💳 سداد طلب #${ord.number} أونلاين`, orderId: ord.id, settles: true, at });
+        logActivity(`💳 ${c.name} سدّد طلب #${ord.number} ببنفت باي من التطبيق (${money(amount)})`, amount);
+      } else if (def) {
+        const pieces = Math.max(1, Math.floor(Number(p.pieces) || Number(def.pieceCount) || 0));
+        const cp = { id: "olpk_" + p.payId, customerId: c.id, defId: def.id, name: def.name, serviceType: def.serviceType, garments: Array.isArray(def.garments) ? [...def.garments] : [], totalPieces: pieces, remainingPieces: pieces, price: amount, purchasedAt: at, ...defTerms(def), online: true };
+        if (cp.dlvTrips === undefined) delete cp.dlvTrips;
+        customerPackages.unshift(cp);
+        ledger.unshift({ id: lid, byId: "", customerId: c.id, type: "package_purchase", amount: 0, price: amount, packageId: cp.id, balanceAfter: c.balance, method: "benefitpay", ref, online: true, note: `شراء باقة: ${def.name} — ${money(amount)} — 💳 دفع أونلاين من التطبيق`, orderId: null, at });
+        logActivity(`💳 ${c.name} اشترى باقة «${def.name}» من التطبيق ودفع ${money(amount)} ببنفت باي (${pieces} قطعة) — فُعّلت تلقائياً`, amount);
+      } else {
+        c.balance = round3(c.balance + amount);
+        ledger.unshift({ id: lid, byId: "", customerId: c.id, type: "credit", amount, balanceAfter: c.balance, method: "benefitpay", ref, online: true, note: p.target === "package" ? `💳 دفع أونلاين لباقة «${p.packageName || ""}» (غير موجودة الآن) — أُضيف كرصيد` : "💳 دفع أونلاين من التطبيق (بنفت باي)", orderId: null, at });
+        logActivity(`💳 ${c.name} دفع ${money(amount)} ببنفت باي من التطبيق — سُجّل في حسابه تلقائياً`, amount);
+      }
+      n++;
+    });
+    if (n) { persistAll(); toast(lang !== "ar" ? `💳 ${n} online payment(s) recorded` : `💳 وصلت ${n} دفعة أونلاين من التطبيق وسُجّلت في حسابات العملاء`); }
     return n;
   }
   // 🎁 كود هدية باقات: قطع مجانية إضافية عند شراء باقات يختارها المالك (لا يُستخدم في الطلبات)
@@ -6035,6 +6081,7 @@
       <div class="details-actions">
         ${next ? `<button class="primary-btn" id="advanceStatusBtn">${lang === "ar" ? (next === "ready" ? "✓ تجهيز الطلب (الدفع الآن أو لاحقاً)" : next === "delivered" ? (order.paymentConfirmed ? "📦 تسليم الطلب للعميل" : "💳📦 تحصيل المبلغ وتسليم الطلب") : t("dlg_advance_to", statusLabel(next))) : t("dlg_advance_to", statusLabel(next))}</button>` : ""}
         ${order.status === "received" ? `<button class="secondary-btn" id="orderProgressBtn">🧺 ${lang !== "ar" ? "Record pieces done" : "تسجيل المنجز من القطع"}${order.progress ? ` (${order.progress.done}/${orderPcs(order)})` : ""}</button>` : ""}
+        ${orderOwedNow(order) > 0 && cust && cust.phone && onlinePayOn && settings.onlinePay !== false ? `<button class="ghost-btn" id="sendPayLinkBtn">💳 ${lang !== "ar" ? `Send BenefitPay link (${money(orderOwedNow(order))})` : `أرسل رابط دفع بنفت باي (${money(orderOwedNow(order))})`}</button>` : ""}
         ${orderOwedNow(order) > 0 && order.paymentConfirmed && cust && can("balance_tx") ? `<button class="primary-btn" id="payOrderRemainingBtn">💵 ${lang !== "ar" ? `Collect remaining (${money(orderOwedNow(order))})` : `تحصيل المتبقي على الطلب (${money(orderOwedNow(order))})`}</button>` : ""}
         ${order.status === "received" && !order.paymentConfirmed && can("create_order") ? `<button class="secondary-btn" id="editOrderBtn">✏️ ${lang !== "ar" ? "Edit order" : "تعديل الطلب"}</button>` : ""}
         ${order.status !== "cancelled" && order.status !== "delivered" ? `<button class="secondary-btn" id="cancelOrderBtn">${t("dlg_cancel_order")}</button>` : ""}
@@ -6066,6 +6113,13 @@
     });
     document.getElementById("editOrderBtn")?.addEventListener("click", () => openEditOrderForm(order));
     document.getElementById("orderProgressBtn")?.addEventListener("click", () => openProgressForm(order));
+    document.getElementById("sendPayLinkBtn")?.addEventListener("click", () => {
+      const link = `${appLinkFor(cust)}&order=${encodeURIComponent(order.id)}`, amt = money(orderOwedNow(order));
+      const msg = lang === "en" ? `Hi ${cust.name} 👋\nOrder #${order.number} — amount ${amt}.\n💳 Pay now with BenefitPay (secure, one tap):\n${link}\n\nThank you for choosing 997 Laundry 💙`
+        : `هلا ${cust.name} 👋\nطلبك رقم #${order.number} — المبلغ ${amt}.\n💳 تقدر تدفع الحين ببنفت باي (آمن، ضغطة وحدة):\n${link}\n\nشكراً لاختيارك مغسلة 997 💙`;
+      openWhatsApp(cust.phone, msg, true);
+      logActivity(`💳 إرسال رابط دفع بنفت باي — ${cust.name} — طلب #${order.number} (${amt})`);
+    });
     document.getElementById("payOrderRemainingBtn")?.addEventListener("click", () => balTxForm({ custId: cust.id, type: "credit", amount: orderOwedNow(order), orderId: order.id, onDone: () => { if (orderDialog.open) renderOrderDialog(); renderOrdersPage(); } }));
     document.getElementById("orderDlgCustomer")?.addEventListener("click", () => { orderDialog.close(); openCustomerProfile(cust.id); });
     document.getElementById("cancelOrderBtn")?.addEventListener("click", () => {
@@ -7073,11 +7127,11 @@
   function bankSidePays(fromInput, toInput, methods) {
     const ok = (m) => methods.includes(m);
     return [
-      ...orders.filter((o) => o.status !== "cancelled" && o.payment && ok(o.payment.method) && o.paymentConfirmed && Number(o.payment.paid) > 0 && FIN.inRange(FIN.orderPaidAt(o), fromInput, toInput))
+      ...orders.filter((o) => o.status !== "cancelled" && o.payment && !o.payment.online && ok(o.payment.method) && o.paymentConfirmed && Number(o.payment.paid) > 0 && FIN.inRange(FIN.orderPaidAt(o), fromInput, toInput))
         .map((o) => ({ key: "o:" + o.id, at: FIN.orderPaidAt(o), who: (customers.find((c) => c.id === o.customerId) || {}).name || "—", what: `${lang !== "ar" ? "Order" : "طلب"} #${o.number}`, amount: round3(o.payment.paid), ref: o.payment.ref || "" })),
-      ...ledger.filter((t) => ok(t.method) && !t.orderId && !t.reversedBy && FIN.inRange(t.at, fromInput, toInput) && (t.type === "credit" || t.type === "package_purchase"))
+      ...ledger.filter((t) => ok(t.method) && !t.orderId && !t.reversedBy && !t.online && FIN.inRange(t.at, fromInput, toInput) && (t.type === "credit" || t.type === "package_purchase"))
         .map((t) => ({ key: "l:" + t.id, at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: t.type === "package_purchase" ? (lang !== "ar" ? "Package" : "باقة") : (lang !== "ar" ? "Deposit / debt payment" : "إيداع / سداد دين"), amount: round3(t.type === "package_purchase" ? FIN.packagePrice(t, customerPackages) : t.amount), ref: t.ref || "" })),
-      ...ledger.filter((t) => ok(t.method) && t.orderId && t.settles && !t.reversedBy && t.type === "credit" && FIN.inRange(t.at, fromInput, toInput))
+      ...ledger.filter((t) => ok(t.method) && t.orderId && t.settles && !t.reversedBy && !t.online && t.type === "credit" && FIN.inRange(t.at, fromInput, toInput))
         .map((t) => ({ key: "l:" + t.id, at: t.at, who: (customers.find((c) => c.id === t.customerId) || {}).name || "—", what: (lang !== "ar" ? "Debt payment" : "سداد دين") + (t.note ? ` — ${t.note}` : ""), amount: round3(t.amount), ref: t.ref || "" })),
     ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }

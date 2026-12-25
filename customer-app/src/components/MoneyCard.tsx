@@ -8,6 +8,7 @@ import { C } from "../lib/theme";
 import { useSession } from "../lib/session";
 import { money } from "../lib/i18n";
 import type { Home } from "../lib/types";
+import { PayButton } from "./Pay";
 
 export function moneyOf(h: Home) {
   const owed = Number(h.owedTotal) || 0, debt = Number(h.debt) || 0;
@@ -30,6 +31,7 @@ export function MoneyCard({ h, full }: { h: Home; full?: boolean }) {
       {pickup}
       {m.credit > 0 ? line(`💙 ${t("creditBanner")}`, m.credit, C.green) : null}
       {!full ? <T size={12} w="b" color={C.blue} style={{ marginTop: 8 }}>{t("seeOrders")}</T> : null}
+      <PayButton kind="owed" amount={m.owed} />
     </Card>
   );
   if (m.credit > 0) return (

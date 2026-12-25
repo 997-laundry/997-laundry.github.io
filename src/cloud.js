@@ -40,6 +40,7 @@
     ["gift_claims", "l997_gift_claims", "list"],
     // 🏦 حركات حساب البنك من إيميلات بنك السلام (تضيفها دالة bank-feed؛ النظام يضيف الربط والتصنيف فقط)
     ["bank_tx", "l997_bank_tx", "list"],
+    ["online_payments", "l997_online_payments", "list"], // 💳 دفعات بنفت باي من تطبيق العملاء (يضيفها الخادم بعد التحقق من بوابة الدفع)
   ].map(([name, key, type, o]) => ({ name, key, type, local: [], defaults: {}, keepRemoved: false, ...(o || {}) }));
   const byKey = {}, byName = {};
   COLLECTIONS.forEach((c) => { byKey[c.key] = c; byName[c.name] = c; });
@@ -641,6 +642,12 @@
     async waSend(payload) {
       try { return await api("/functions/v1/whatsapp-send", { method: "POST", body: payload, timeout: 45000 }); }
       catch (e) { return { error: e.offline ? "offline" : e.noSession ? "no-session" : (e.data && (e.data.error + (e.data.detail ? " — " + e.data.detail : ""))) || e.message, status: e.status }; }
+    },
+    // 💳 هل الدفع ببنفت باي من التطبيق مفعّل؟ (مفتاح بوابة الدفع محفوظ في أسرار الخادم) — لعرض زر «رابط دفع» في النظام
+    async onlinePayOn() {
+      if (!st || !st.shopId || !user) return false; // only a device linked to the shop's cloud asks
+      try { const r = await api("/functions/v1/customer-api", { method: "POST", auth: false, body: { action: "pay_info" }, timeout: 15000 }); return !!(r && r.on); }
+      catch (e) { return false; }
     },
     // صفحة الإيصال العامة: يقرأ إيصالاً واحداً برمزه السري (بدون حساب)
     async publicReceipt(token) {

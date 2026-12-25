@@ -2,6 +2,9 @@
 import type { Lang, Slot } from "./types";
 
 const ar = {
+  payBenefit: "ادفع ببنفت باي", paySecure: "دفع آمن عبر بوابة دفع مرخّصة من مصرف البحرين المركزي — ما نشوف ولا نحفظ بيانات حسابك", payOff: "الدفع من التطبيق متوقف مؤقتاً — ادفع عند الاستلام", payNothing: "ما عليك مبلغ مستحق الحين 👍", payError: "تعذّر فتح صفحة الدفع — حاول مرة ثانية",
+  payDone: "تم الدفع، شكراً لك", payWait: "ننتظر تأكيد بنفت باي…", payFailed: "ما تم الدفع", payRecorded: "انسجلت الدفعة في حسابك تلقائياً", payPkgOn: "تفعّلت باقتك:", payWaitSub: "إذا دفعت، يتأكد خلال دقايق ويظهر في حسابك", payFailedSub: "ما انخصم منك شي. تقدر تحاول مرة ثانية", tapClose: "اضغط للإغلاق", buyPkg: "اشترك وادفع ببنفت باي", payOrder: "ادفع الطلب ببنفت باي", payOrderDone: "انسجل الدفع لطلبك",
+  terms: "الشروط والأحكام", refunds: "سياسة الاسترجاع",
   appName: "مغسلة 997", tagline: "نظافة ترتاح لها 💙",
   loginTitle: "حياك الله في مغسلة 997", loginSub: "طلباتك، باقتك، وحجز الاستلام من البيت — كلها في مكان واحد.",
   loginHow1: "اضغط الزر — يفتح لك واتساب برسالة جاهزة", loginHow2: "أرسل الرسالة كما هي (فيها رمز دخولك)", loginHow3: "ارجع هنا — تدخل تلقائياً ✅",
@@ -53,6 +56,9 @@ const ar = {
 };
 type Dict = typeof ar;
 const en: Dict = {
+  payBenefit: "Pay with BenefitPay", paySecure: "Secure payment through a CBB-licensed payment gateway — we never see or store your account details", payOff: "In-app payment is paused — pay on collection", payNothing: "Nothing to pay right now 👍", payError: "Couldn't open the payment page — please try again",
+  payDone: "Paid — thank you", payWait: "Waiting for BenefitPay to confirm…", payFailed: "Payment not completed", payRecorded: "The payment is recorded in your account", payPkgOn: "Your package is active:", payWaitSub: "If you paid, it confirms within minutes and shows in your account", payFailedSub: "Nothing was charged. You can try again", tapClose: "Tap to close", buyPkg: "Subscribe & pay with BenefitPay", payOrder: "Pay this order with BenefitPay", payOrderDone: "Payment recorded for your order",
+  terms: "Terms & conditions", refunds: "Refund policy",
   appName: "997 Laundry", tagline: "Clean you can trust 💙",
   loginTitle: "Welcome to 997 Laundry", loginSub: "Your orders, your package and home pickup — all in one place.",
   loginHow1: "Tap the button — WhatsApp opens with a ready message", loginHow2: "Send it as is (it carries your sign-in code)", loginHow3: "Come back here — you're signed in ✅",

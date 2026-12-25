@@ -8,6 +8,7 @@ import { OrderCard } from "../../components/OrderCard";
 import { PackageCard } from "../../components/PackageCard";
 import { OfferBanner } from "../../components/OfferBanner";
 import { MoneyCard } from "../../components/MoneyCard";
+import { PayResultCard } from "../../components/Pay";
 import { Welcome } from "../../components/Welcome";
 import { UrgentPromo } from "../../components/Urgent";
 import { PointsHow } from "../../components/PointsHow";
@@ -65,6 +66,8 @@ export default function HomeScreen() {
       </Row>
 
       <Welcome />
+
+      <PayResultCard />
 
       <MoneyCard h={home} />
 

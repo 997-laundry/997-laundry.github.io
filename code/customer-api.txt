@@ -740,6 +740,65 @@ async function mine(D, shop, cust, withLedgerPkgs) {
   return { orders, ledger, pkgs, sum, rowOf };
 }
 
+
+/* ===================== 💳 online payment — BenefitPay through Tap Payments (CBB-licensed gateway) =====================
+   The amount is ALWAYS worked out here from the customer's own file (what they owe now) or from the public package
+   price — never taken from the app. Tap shows the BenefitPay page (QR on a computer, the BenefitPay app on a phone).
+   A payment counts only after this function reads the charge back from Tap itself (status CAPTURED, same amount,
+   BHD, our reference): the webhook body and the return link are never trusted on their own. Each paid charge is
+   ADDED once to records/online_payments (insert only; a repeat hits the primary key and is ignored) and the system
+   records it in the customer's account automatically (Reports → 🏦 Bank shows it with the bank transfer).
+   Secret: TAP_SECRET_KEY (Supabase → Edge Functions → Secrets). Without it the app shows payment as "coming soon". */
+const TAP_API = "https://api.tap.company/v2";
+const PAY_MIN = 0.1, PAY_MAX = 500;
+const payOn = (env) => /^sk_(live|test)_[A-Za-z0-9]{10,}$/.test(String(env.TAP_SECRET_KEY || ""));
+async function tap(env, f, path, body) {
+  const r = await f(`${TAP_API}${path}`, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${env.TAP_SECRET_KEY}`, "Content-Type": "application/json", accept: "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
+  if (!r.ok || !j) { const e = new Error(`tap ${r.status}`); e.status = r.status; throw e; }
+  return j;
+}
+function payTarget(target, settings, sum, m) {
+  if (target.kind === "order") { // one order — also before it is ready (pay in advance from the WhatsApp link)
+    const row = m && m.rowOf[target.orderId];
+    if (!row || row.order.status === "cancelled") return { error: "bad order" };
+    const amount = r3(row.remaining);
+    return amount >= PAY_MIN ? { kind: "order", amount, orderId: row.order.id, orderNumber: String(row.order.number || ""), label: `طلب #${row.order.number}` } : { error: "nothing to pay" };
+  }
+  if (target.kind === "owed") {
+    const amount = r3(sum.totalOwed);
+    return amount >= PAY_MIN ? { kind: "owed", amount, label: "سداد المستحق" } : { error: "nothing to pay" };
+  }
+  if (target.kind === "package") {
+    const def = (settings.packageDefs || []).find((p) => p.id === target.packageId && !p.private);
+    if (!def || !(Number(def.price) > 0)) return { error: "bad package" };
+    const day = bhToday();
+    const o = (settings.offers || []).find((x) => x && x.active !== false && (!x.from || x.from <= day) && (!x.to || day <= x.to) && x.kind !== "info" && Number(x.value) > 0 && (x.scope === "all" || !x.scope || x.scope === def.serviceType));
+    const price = o && o.kind === "discount" ? r3(Number(def.price) * (1 - Math.min(90, Number(o.value)) / 100)) : r3(def.price);
+    const bonus = o && o.kind !== "discount" ? Math.floor(Number(o.value)) : 0;
+    return { kind: "package", amount: price, packageId: def.id, packageName: def.name, pieces: (Number(def.pieceCount) || 0) + bonus, offerId: o ? String(o.id || "") : "", label: `باقة ${def.name}` };
+  }
+  return { error: "bad target" };
+}
+// reads the charge from Tap and, when it is really paid, adds the confirmation once
+async function settlePay(D, shop, env, f, intent) {
+  const ch = await tap(env, f, `/charges/${encodeURIComponent(intent.chargeId)}`);
+  const status = String(ch.status || "").toUpperCase();
+  const paid = status === "CAPTURED" && r3(ch.amount) === r3(intent.amount) && String(ch.currency).toUpperCase() === "BHD" && ch.metadata && ch.metadata.pay === intent.id;
+  if (paid) {
+    const ok = { id: `${intent.id}_ok`, kind: "paid", payId: intent.id, chargeId: ch.id, customerId: intent.customerId, customerName: intent.customerName, target: intent.target,
+      packageId: intent.packageId || "", packageName: intent.packageName || "", orderId: intent.orderId || "", orderNumber: intent.orderNumber || "", pieces: intent.pieces || 0, offerId: intent.offerId || "", amount: r3(intent.amount),
+      ref: String((ch.reference && (ch.reference.payment || ch.reference.track)) || ch.id).slice(0, 40), method: "benefitpay", paidAt: new Date().toISOString(), source: "tap" };
+    try { await insertRecord(D, shop, "online_payments", ok); } catch (e) { if (e.status !== 409) throw e; } // 409 = already recorded
+    return "paid";
+  }
+  return ["INITIATED", "IN_PROGRESS", "PENDING", ""].includes(status) ? "pending" : "failed";
+}
+async function payIntent(D, shop, id) {
+  if (!/^pay_[A-Za-z0-9]{16,40}$/.test(String(id || ""))) return null;
+  return (await records(D, shop, "online_payments", `&record_id=eq.${enc(id)}&limit=1`))[0] || null;
+}
+
 /* ===================== actions ===================== */
 async function act(action, body, env, f, base) {
   const D = db(env, f);
@@ -805,12 +864,53 @@ async function act(action, body, env, f, base) {
     return json(200, { ok: true, token, customer: { id: c.id, name: c.name, phone } });
   }
 
+  if (action === "pay_info") return json(200, { on: payOn(env), methods: payOn(env) ? ["benefitpay"] : [] });
+
   // ---- everything below needs a signed-in customer ----
   const tok = await readToken(env, body.token);
   if (!tok) return json(401, { error: "sign in" });
   const cust = (await records(D, shop, "customers", `&data->>id=eq.${enc(tok.c)}&limit=1`))[0];
   if (!cust || digits(cust.phone) !== tok.p) return json(401, { error: "sign in" });
   const today = bhToday();
+
+
+
+  if (action === "pay_start") {
+    if (!payOn(env)) return json(503, { error: "payments off" });
+    const target = { kind: body.kind === "package" ? "package" : body.kind === "order" ? "order" : "owed", packageId: String(body.packageId || ""), orderId: String(body.orderId || "") };
+    const [settings, m] = await Promise.all([doc(D, shop, "settings"), mine(D, shop, cust, false)]);
+    const t = payTarget(target, settings, m.sum, m);
+    if (t.error) return json(400, { error: t.error });
+    if (t.amount < PAY_MIN || t.amount > PAY_MAX) return json(400, { error: "amount out of range" });
+    const rnd = new Uint8Array(12); crypto.getRandomValues(rnd);
+    const id = "pay_" + [...rnd].map((b) => b.toString(16).padStart(2, "0")).join("");
+    let local = digits(cust.phone); if (local.startsWith("973") && local.length === 11) local = local.slice(3);
+    const fnUrl = `${env.SUPABASE_URL}/functions/v1/customer-api?tap=1`;
+    const ch = await tap(env, f, "/charges", {
+      amount: t.amount, currency: "BHD", customer_initiated: true, threeDSecure: true, save_card: false,
+      description: `997 Laundry — ${t.label}`, statement_descriptor: "997 Laundry",
+      reference: { transaction: id, order: id }, metadata: { pay: id, c: cust.id },
+      receipt: { email: false, sms: false },
+      customer: { first_name: String(cust.name || "Customer").slice(0, 40), phone: { country_code: "973", number: local } },
+      source: { id: "src_benefitpay" },
+      post: { url: fnUrl }, redirect: { url: `${base}app/?pay=${id}` },
+    });
+    const url = ch && ch.transaction && ch.transaction.url;
+    if (!ch.id || !url || !/^https:\/\/[a-z0-9.-]*tap\.company\//i.test(url)) return json(502, { error: "gateway" });
+    await insertRecord(D, shop, "online_payments", { id, kind: "intent", customerId: cust.id, customerName: cust.name, target: t.kind, packageId: t.packageId || "", packageName: t.packageName || "", orderId: t.orderId || "", orderNumber: t.orderNumber || "",
+      pieces: t.pieces || 0, offerId: t.offerId || "", amount: t.amount, chargeId: ch.id, createdAt: new Date().toISOString(), source: "app" });
+    return json(200, { ok: true, id, url, amount: t.amount });
+  }
+
+  if (action === "pay_check") {
+    const intent = await payIntent(D, shop, body.id);
+    if (!intent || intent.kind !== "intent" || intent.customerId !== cust.id) return json(404, { error: "not found" });
+    const done = (await records(D, shop, "online_payments", `&record_id=eq.${enc(intent.id + "_ok")}&limit=1`))[0];
+    if (done) return json(200, { status: "paid", amount: intent.amount, target: intent.target, packageName: intent.packageName || "", orderNumber: intent.orderNumber || "" });
+    if (!payOn(env)) return json(200, { status: "pending", amount: intent.amount });
+    const status = await settlePay(D, shop, env, f, intent);
+    return json(200, { status, amount: intent.amount, target: intent.target, packageName: intent.packageName || "", orderNumber: intent.orderNumber || "" });
+  }
 
   if (action === "home" || action === "me") {
     const [settings, garments, m, reqs] = await Promise.all([doc(D, shop, "settings"), records(D, shop, "custom_garments"), mine(D, shop, cust, true),
@@ -912,6 +1012,18 @@ export async function handle(req, env, deps) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json(500, { error: "server not configured" });
   let body = {};
   try { body = await req.json(); } catch (e) { return json(400, { error: "bad json" }); }
+  // Tap's webhook (post.url): only the charge id is used — the charge is read back from Tap before anything is recorded
+  if (new URL(req.url).searchParams.get("tap") === "1") {
+    try {
+      const chId = String(body.id || "");
+      if (!/^chg_[A-Za-z0-9_]{8,80}$/.test(chId) || !payOn(env)) return json(200, { ok: true });
+      const D = db(env, f), shop = await shopId(env, D);
+      const ch = await tap(env, f, `/charges/${encodeURIComponent(chId)}`);
+      const intent = ch && ch.metadata ? await payIntent(D, shop, ch.metadata.pay) : null;
+      if (intent && intent.kind === "intent" && intent.chargeId === chId) await settlePay(D, shop, env, f, intent);
+    } catch (e) { console.error("tap webhook", e && e.message); }
+    return json(200, { ok: true });
+  }
   if (!body.token) body.token = req.headers.get("x-customer-token") || "";
   const base = env.SITE_URL || "https://997-laundry.github.io/";
   try { return await act(String(body.action || ""), body, env, f, base.endsWith("/") ? base : base + "/"); }
@@ -919,5 +1031,5 @@ export async function handle(req, env, deps) {
 }
 
 if (typeof Deno !== "undefined" && Deno.serve) {
-  Deno.serve((req) => handle(req, { SUPABASE_URL: Deno.env.get("SUPABASE_URL"), SUPABASE_SERVICE_ROLE_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), CUSTOMER_TOKEN_SECRET: Deno.env.get("CUSTOMER_TOKEN_SECRET"), WA_SHOP_NUMBER: Deno.env.get("WA_SHOP_NUMBER"), WA_SHOP_ID: Deno.env.get("WA_SHOP_ID"), SITE_URL: Deno.env.get("SITE_URL") }));
+  Deno.serve((req) => handle(req, { SUPABASE_URL: Deno.env.get("SUPABASE_URL"), SUPABASE_SERVICE_ROLE_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), CUSTOMER_TOKEN_SECRET: Deno.env.get("CUSTOMER_TOKEN_SECRET"), WA_SHOP_NUMBER: Deno.env.get("WA_SHOP_NUMBER"), WA_SHOP_ID: Deno.env.get("WA_SHOP_ID"), SITE_URL: Deno.env.get("SITE_URL"), TAP_SECRET_KEY: Deno.env.get("TAP_SECRET_KEY") }));
 }

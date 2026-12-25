@@ -45,6 +45,9 @@ function reply(body) {
     case "orders": return { orders: ORDERS };
     case "order": return { order: { ...ORDERS.find((o) => o.id === body.id), items: [{ ar: "ثوب", en: "Thobe", serviceAr: "غسيل وكي", serviceEn: "Wash & Iron", qty: 4, total: 2, fromPackage: false, value: 2, urgent: true }, { ar: "غترة", en: "Ghutra", serviceAr: "كي", serviceEn: "Iron", qty: 2, total: 0, fromPackage: true, value: 0.6, urgent: false }], extras: [], subtotal: 2.4, discount: 0, urgentFee: 0, packageValue: 0.6, history: [{ status: "received", at: new Date().toISOString() }] } };
     case "book_pickup": case "request_delivery": case "feedback": return { ok: true };
+    case "pay_info": return { on: true, methods: ["benefitpay"] };
+    case "pay_start": return body.kind === "order" ? (body.orderId === "o2" ? { ok: true, id: "pay_0123456789abcdef0123456a", url: "https://checkout.tap.company/?token=O", amount: 1 } : { __status: 400, error: "bad order" }) : body.kind === "owed" ? { ok: true, id: "pay_0123456789abcdef01234567", url: "https://checkout.tap.company/?token=TEST", amount: 3.4 } : { __status: 400, error: "bad" };
+    case "pay_check": return body.id === "pay_0123456789abcdef01234567" ? { status: "paid", amount: 3.4, target: "owed" } : { __status: 404, error: "not found" };
     default: return { error: "unknown" };
   }
 }
@@ -87,6 +90,14 @@ function reply(body) {
   check("money card = the shop's figures: owed now 3.400 = on account 1.000 + ready to pay 2.400; in progress 1.600 to pay on pickup",
     /3\.400/.test(await text()) && /على الحساب/.test(await text()) && /طلبات جاهزة للدفع/.test(await text()) && /يُدفع عند الاستلام \(قيد التنظيف\)/.test(await text()) && /1\.600/.test(await text()));
   check("an order still being cleaned shows «to pay on pickup», not «to pay now»", /⏳ يُدفع عند الاستلام/.test(await text()));
+  // 💳 BenefitPay: the button shows the server's amount; the gateway page returns to the app, which asks the server
+  await page.route(/checkout\.tap\.company/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: `<script>location.href = ${JSON.stringify(base)} + (${JSON.stringify(base)}.includes("?") ? "&" : "?") + "pay=pay_0123456789abcdef01234567";</script>` }));
+  check("💳 pay-with-BenefitPay button for what is owed now (3.400), with the secure-payment note", /ادفع ببنفت باي · 3\.400/.test(await text()) && /بوابة دفع مرخّصة من مصرف البحرين المركزي/.test(await text()));
+  await tap("ادفع ببنفت باي"); await page.waitForTimeout(3500);
+  check("…the server sets the amount (the app sends only «owed»)", calls.some((c) => c.action === "pay_start" && c.kind === "owed" && c.amount === undefined));
+  check("…back from BenefitPay: payment confirmed by the server and shown", /تم الدفع، شكراً لك/.test(await text()) && calls.some((c) => c.action === "pay_check"), (await text()).slice(0, 160));
+  check("…the payment id is removed from the address bar", !/pay=/.test(page.url()), page.url());
+  await tap("تم الدفع، شكراً لك"); await page.waitForTimeout(300);
   check("a reward is ready → the card says so", /عندك مكافأة جاهزة/.test(await text()));
   await tap("تمام 👍"); await page.waitForTimeout(400);
   check("…welcome closes for good, then the add-to-home-screen hint shows (web)", !/أهلاً فيك في تطبيق/.test(await text()) && /شاشتك الرئيسية/.test(await text()));
@@ -96,6 +107,7 @@ function reply(body) {
   await shot("2-home");
   await tap("#00048"); await page.waitForTimeout(1200);
   check("order details: items, package value, remaining, deliver-home button", /غترة/.test(await text()) && /0.600/.test(await text()) && /المطلوب دفعه/.test(await text()) && /وصّلوه لي البيت/.test(await text()));
+  check("💳 order screen: pay this order with BenefitPay (2.400)", /ادفع الطلب ببنفت باي · 2\.400/.test(await text()));
   await shot("3-order");
   await tap("وصّلوه لي البيت"); await page.waitForTimeout(1000);
   await tap("تأكيد الحجز"); await page.waitForTimeout(1000);
