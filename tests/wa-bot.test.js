@@ -129,7 +129,7 @@ test("price question: Claude gets the real price list (cached), Bahraini rules, 
   const last = p.messages[p.messages.length - 1];
   assert.equal(last.role, "user"); assert.match(last.content[0].text, /العميل مسجّل: Ali/);
   assert.equal(w.sent.length, 1); assert.equal(w.sent[0].to, "97333111111"); assert.match(w.sent[0].text.body, /0\.500/);
-  assert.deepEqual(w.msgs.map((m) => m.dir), ["in", "out", "out"]);
+  assert.deepEqual(w.msgs.map((m) => m.dir), ["in", "out"]);
   assert.equal(w.reads.length, 1, "blue ticks: the customer's message is marked as read");
 });
 
@@ -332,14 +332,11 @@ test("keys pasted with invisible characters (RLM, NBSP, zero-width, newline) are
   assert.equal(cleanKey(undefined), undefined);
 });
 
-test("first contact gets the language buttons once; later messages do not", async () => {
-  const handle = await load(), w = world(), ai = fakeAI([text("هلا 👋")]);
+test("first contact reads like a person: no language buttons, plain greeting rules", async () => {
+  const handle = await load(), w = world(), ai = fakeAI([(p) => { assert.match(p.system[0].text, /لا تبيّن إنك نظام آلي/); assert.match(p.system[0].text, /ممنوع: «عدد ما هل الوبل»/); return text("هلا 👋"); }]);
   await handle(hook(inbound("97333111111", "هلا")), ENV, { fetch: w.f, ai });
-  assert.equal(w.buttons.length, 1);
-  const btns = w.buttons[0].interactive.action.buttons.map((b) => b.reply.title);
-  assert.deepEqual(btns, ["العربية", "English"]);
-  await handle(hook(inbound("97333111111", "كم سعر الثوب؟")), ENV, { fetch: w.f, ai });
-  assert.equal(w.buttons.length, 1, "no buttons again for a known chat");
+  assert.equal(w.buttons.length, 0);
+  assert.equal(w.sent.length, 1);
 });
 
 test("choosing English with the button reaches the assistant as the text 'English'", async () => {
@@ -642,7 +639,7 @@ test("ad code: «PKG50-A» from the post is saved as the ad code (any case); pla
   assert.deepEqual(w.refs.map((r) => r.ad_code), ["PKG50-A", "PKG100"]);
 });
 
-test("first message from an ad: no second welcome and no language buttons (Meta already greeted); a normal first contact still gets them", async () => {
+test("first message from an ad: no second welcome and no language buttons (Meta already greeted)", async () => {
   const handle = await load(), w = world(), ai = fakeAI([text("باقة 50 قطعة بـ 16.900 د.ب 👌 تبينا نستلم اليوم؟")]);
   await handle(hook(inbound("97333555555", "أبي باقة غسيل وكوي 50 قطعة – PKG50-A")), ENV, { fetch: w.f, ai });
   assert.equal(w.buttons.length, 0, "no language buttons after Meta's welcome");
@@ -652,7 +649,7 @@ test("first message from an ad: no second welcome and no language buttons (Meta 
   await handle(hook(inbound("97333777777", "Hi", { referral: { source_type: "ad", source_id: "120253077244010455" } })), ENV, { fetch: w.f, ai });
   assert.equal(w.buttons.length, 0, "Meta referral counts as an ad too");
   await handle(hook(inbound("97333888888", "هلا")), ENV, { fetch: w.f, ai });
-  assert.equal(w.buttons.length, 1, "an ordinary new chat keeps the language choice");
+  assert.equal(w.buttons.length, 0, "no language buttons for any new chat");
   assert.doesNotMatch(JSON.stringify(ai.calls[ai.calls.length - 1].messages), /جاء من إعلاننا/);
 });
 
@@ -839,4 +836,11 @@ test("🗓 delivery route: the assistant gets the weekly schedule; a booking on 
   await handle(hook(inbound("97333444444", "ابي استلام")), ENV, { fetch: w.f, ai: ai2 });
   const req2 = w.recs.filter((r) => r.collection === "suspended_orders").find((r) => r.data.customerName === "Sara");
   assert.ok(req2 && !req2.data.route);
+});
+
+test("📦 package questions are answered by the rules: pieces are a balance; booking is done, never left as a message", async () => {
+  const handle = await load(), w = world();
+  const ai = fakeAI([(p) => { assert.match(p.system[0].text, /قطع الباقة رصيد/); assert.match(p.system[0].text, /ممنوع تستخدم leave_message أو request_human بدل الحجز/); return text("ok"); }]);
+  await handle(hook(inbound("97333111111", "ال50 قطعة مرة وحدة ولا خلال الشهر؟")), ENV, { fetch: w.f, ai });
+  assert.equal(ai.calls.length, 1);
 });
