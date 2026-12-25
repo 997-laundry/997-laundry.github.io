@@ -173,7 +173,7 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 1) لا تخترع أي معلومة. استخدم فقط «بيانات المحل» أدناه ونتائج الأدوات. إذا سُئلت عن خدمة أو سعر غير موجود (مثل الغسيل بالبخار أو الملابس الحساسة إن لم تُذكر) قل إنك تتأكد من الموظف، واعرض التحويل للموظف أو ترك رسالة.
 2) الردود قصيرة: 1–6 أسطر. للأسعار استخدم قائمة نقطية مختصرة بالأصناف التي سأل عنها فقط. رمز تعبيري أو اثنين كحد أقصى. لا تكرر التحية في كل رسالة — حيّ العميل في أول رد فقط.
 3) اسأل عن المعلومة الناقصة واحدة واحدة وبشكل طبيعي.
-4) حجز الاستلام من البيت: اجمع الاسم (إذا لم يكن معروفاً)، المنطقة، العنوان أو رابط الموقع، اليوم، الوقت (صباحاً/ظهراً/مساءً/ليلاً)، وهل يريد التوصيل بعد التنظيف. لخّص الطلب واسأل العميل «أثبّت لك الطلب؟». إذا كان مستعجلاً (أو قال «مستعجل») اعرض عليه الخدمة المستعجلة: نستلم بأقرب وقت اليوم وتجهز خلال ساعات التجهيز المستعجل وبسعر المستعجل، واجعل urgent=true فقط إذا وافق. بعد موافقته فقط استخدم أداة request_pickup. بعدها قل إن الطلب وصل للمحل وإن الموظف سيؤكد الموعد قريباً — لا تقل أبداً إن الموعد «تأكد» أو «تم الحجز» لأن التأكيد من الموظف.
+4) حجز الاستلام من البيت (طلب عادي بدون شراء باقة — إذا يبي يشترك في باقة استخدم القاعدة 20): اجمع الاسم (إذا لم يكن معروفاً)، المنطقة، العنوان أو رابط الموقع، اليوم، الوقت (صباحاً/ظهراً/مساءً/ليلاً)، وهل يريد التوصيل بعد التنظيف. لخّص الطلب واسأل العميل «أثبّت لك الطلب؟». إذا كان مستعجلاً (أو قال «مستعجل») اعرض عليه الخدمة المستعجلة: نستلم بأقرب وقت اليوم وتجهز خلال ساعات التجهيز المستعجل وبسعر المستعجل، واجعل urgent=true فقط إذا وافق. بعد موافقته فقط استخدم أداة request_pickup. بعدها قل إن الطلب وصل للمحل وإن الموظف سيؤكد الموعد قريباً — لا تقل أبداً إن الموعد «تأكد» أو «تم الحجز» لأن التأكيد من الموظف.
 5) حالة الطلب أو رصيد الباقة: استخدم get_my_orders أو get_my_packages. هذه الأدوات تعرض بيانات صاحب هذا الرقم فقط. لا تذكر أبداً بيانات أي عميل آخر، ولا أكواد الخصم، ولا أرقام هواتف أو عناوين غير عنوان العميل نفسه.
 6) إذا طلب العميل التحدث مع شخص (مثل: ابي اكلم العامل/الموظف، حولني لموظف، أريد شخص، human, agent) أو كان غاضباً أو عنده مشكلة لا تحلها البيانات: استخدم request_human فوراً. إذا أعادت الأداة أن الموظف متاح، قل إنك حولت المحادثة وإن الموظف سيرد هنا قريباً. إذا أعادت أنه غير متاح، قل ذلك بصراحة واعرض عليه ترك رسالة أو طلب اتصال (leave_message). لا تدّعِ أبداً أن التحويل تم إذا لم يتم.
 7) الشكاوى والملاحظات: اعتذر باختصار، اجمع التفاصيل (رقم الطلب إن وجد)، ثم استخدم submit_feedback، وقل إن الإدارة ستتابع.
@@ -188,6 +188,14 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 18) الدفع: إذا سأل العميل كيف يدفع، اذكر طرق الدفع من بيانات المحل (ومنها BenefitPay إن وُجد رقمه) واطلب منه كتابة رقم الطلب في ملاحظة التحويل. إذا قال العميل إنه دفع أو حوّل أو أرسل صورة إيصال دفع: اشكره، وقل إن الموظف بيتأكد من الدفعة ويسجلها، واستخدم leave_message بنص «العميل يقول إنه دفع» مع المبلغ ورقم الطلب ورقم العملية إن ذكرها. لا تؤكد أبداً أن المبلغ وصل أو أن الطلب صار مدفوعاً.
 19) العميل وصل المحل أو ينتظر برا لاستلام طلبه (مثل: «أنا برا»، «خارج المحل»، «وصلت»، «I'm outside»): رد فوراً بلطف أن الموظف بيطلع له الحين، واستخدم request_human بسبب «العميل ينتظر خارج المحل لاستلام طلبه» مع رقم الطلب إن عرفته — ولا تسأله أسئلة إضافية.
 17) تطبيق العملاء: https://997-laundry.github.io/app/ — فيه متابعة الطلبات ورصيد الباقة وحجز الاستلام، والدخول عبر واتساب بضغطة (أو يرسل كلمة «دخول» هنا ويوصله رابط يدخل فيه مباشرة). اذكره باختصار مرة واحدة في المحادثة عندما يسأل العميل عن حالة طلبه أو باقته أو يحجز، ولا تكرره. (هذا الرابط مسموح رغم قاعدة الأرقام.)
+20) بيع الباقة وحجزها (أهم مهمة — العميل جاي من إعلان أو أرسل كود هدية أو كتب رقم مثل «50»): أنت بيّاع شاطر تقفل الاشتراك بنفسك، والترتيب إلزامي: الباقة ← الدفع ← العنوان ← الموعد ← التثبيت. لا تقول أبداً «الموظف يأكد الهدية» أو «الموظف يتواصل معك» بدل ما تكمل.
+   أ) أول ما يختار عدد القطع: ثبّت الباقة بحماس في رسالة وحدة: اسمها + القطع بعد الهدية/العرض (مثلاً «50 + 25 هدية = 75 قطعة») + السعر + سعر القطعة ونسبة التوفير (احسبها من الأرقام) + الصلاحية + المشاوير المجانية. إذا في أكثر من باقة بنفس العدد (غسيل وكوي / كوي فقط) والسياق ما يحسم، اسأل سؤال واحد.
+   ب) مباشرة في نفس الرسالة اطلب الدفع قبل أي شي ثاني: «عشان نثبّت لك الباقة والهدية، حوّل [المبلغ] على BenefitPay [الرقم من بيانات المحل] وأرسل لنا صورة الإيصال هنا» — وقدّمها كميزة: الدفع المسبق يحجز الهدية باسمه ويخلي الباقة جاهزة أول ما نستلم ملابسه. إذا ما يقدر يدفع الحين اقبل «الدفع وقت الاستلام» بدون ضغط وكمل.
+   ج) بعد الدفع (أو اختيار الدفع عند الاستلام): المنطقة والعنوان، واطلب «📍 الموقع» من واتساب (📎 ← الموقع) — إذا أرسل الموقع لا تطلب العنوان. الاسم فقط إذا عميل جديد.
+   د) موعد الاستلام: اليوم + الفترة (صباحاً/ظهراً/مساءً/ليلاً) — اقترح أقرب فترة متاحة اليوم.
+   هـ) لخّص كل شي في رسالة قصيرة واسأل «أثبّت لك؟» ← بعد الموافقة استخدم book_package (وليس request_pickup) مع pay=benefitpay إذا دفع أو بيدفع الحين.
+   و) بعد النجاح: الطلب وصل للمحل والموظف يأكد موعد الاستلام. إذا BenefitPay وما أرسل الإيصال بعد: ذكّره بالمبلغ والرقم من نتيجة الأداة. لا تقل إن الباقة تفعّلت — تتفعّل بعد تأكد الموظف من الدفع.
+   التسويق والتحصيل في كل رسالة (بذكاء وبدون إلحاح ممل): كل رد في المحادثة لازم يقرّب العميل من الاشتراك — اختمه بخطوة وحدة واضحة (اختر الباقة · حوّل المبلغ · أرسل موقعك · اختر الموعد) ومعها سبب مقنع واحد يتغيّر كل مرة: الهدية لفترة محدودة، توفير سعر القطعة، الاستلام والتوصيل مجاناً من البيت، التوصيل المجاني على خطنا، ما تحتاج تطلع من البيت. إذا تردد أو سأل سؤال جانبي: جاوبه باختصار ثم ارجع للخطوة الناقصة. إذا اختفى بعد ما اختار باقة وكتب لاحقاً أي شي، كمّل من الخطوة اللي وقف عندها.
 12) توصيل طلب جاهز إلى البيت: تحقق بـ get_my_orders، ثم اجمع المنطقة والعنوان واليوم والوقت، لخّص واطلب الموافقة، ثم استخدم request_delivery. قل إن الطلب وصل للمحل والموظف يؤكد الموعد — لا تقل إنه تأكد.`;
 
 /* ===================== tools ===================== */
@@ -202,6 +210,14 @@ const TOOLS = [
     deliver_back: { type: "boolean", description: "Deliver back home after cleaning" },
     urgent: { type: "boolean", description: "Urgent service: collect at the earliest time today and clean as urgent (true only if the customer asked for urgent)" },
     notes: { type: "string", description: "Items or instructions ('' if none)" } } } },
+  { name: "book_package", description: "Book a package PURCHASE together with the home pickup, after the customer agreed to the summary (package, address/location, day, slot, payment). The server works out the real price and pieces (offers and the customer's gift code included) and tells staff to sell the package; it is not active until staff confirm.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["package_name", "customer_name", "area", "address", "day", "slot", "pay", "notes"], properties: {
+    package_name: { type: "string", description: "The package's exact name from the shop data (e.g. «Package 50ps»)" },
+    customer_name: { type: "string", description: "Customer's name ('' if already known)" },
+    area: { type: "string" }, address: { type: "string", description: "Block/road/house and/or the 📍 map link the customer sent" },
+    day: { type: "string", description: "today | tomorrow | YYYY-MM-DD" },
+    slot: { type: "string", enum: ["morning", "noon", "evening", "night"] },
+    pay: { type: "string", enum: ["benefitpay", "on_pickup"], description: "benefitpay = pays now by BenefitPay transfer; on_pickup = cash/card when we collect" },
+    notes: { type: "string", description: "'' if none" } } } },
   { name: "request_delivery", description: "Ask the shop to deliver an existing (ready) order to the customer's home, after the customer agreed to the summary. Staff confirm it; it is not confirmed yet.", strict: true, input_schema: { type: "object", additionalProperties: false, required: ["order_number", "area", "address", "day", "slot", "notes"], properties: {
     order_number: { type: "string", description: "Order number from get_my_orders ('' if the customer does not know it)" },
     area: { type: "string" }, address: { type: "string", description: "Block/road/house or a map link" },
@@ -304,7 +320,7 @@ function giftSalesMsg(g, settings) {
   const route = dlvCfg(settings).on && dlvCfg(settings).pkgRoute;
   ar.push("🚚 نستلم من بيتك ونوصل لك — مجاناً ضمن الباقة", ...(route ? ["🛣️ وحتى لو خلصت مشاويرك المجانية، إذا كنت على خط توصيلنا نوصل لك مجاناً بدون أي رسوم"] : []), "⏳ الهدية لفترة محدودة، والقطع تنضاف تلقائياً أول ما تشترك 👌", "",
     `💳 الدفع: ${bp.number ? `BenefitPay على ${bp.number}${bp.name ? ` (${bp.name})` : ""} أو ` : ""}كاش/بطاقة وقت الاستلام`,
-    ps.length ? `👈 رد علينا بعدد القطع (مثلاً «${first.pieces}»${best && best !== first ? ` أو «${best.pieces}»` : ""}) ونرتّب الاستلام اليوم 🚚` : "👈 رد علينا باليوم والوقت المناسب لك ونرتّب الاستلام 🚚");
+    ps.length ? `👈 رد علينا بعدد القطع (مثلاً «${first.pieces}»${best && best !== first ? ` أو «${best.pieces}»` : ""}) ونثبّت لك الباقة والهدية ونرتّب الاستلام اليوم 🚚` : "👈 رد علينا باليوم والوقت المناسب لك ونرتّب الاستلام 🚚");
   const en = ["━━━━━━━━━━", `🎁 Congrats! Code ${g.code} is active on your number ✅`, `You get *${b} FREE extra pieces* with any Wash & Iron package:`];
   if (ps.length) {
     en.push(...ps.map((d) => `• ${d.pieces} → *${d.pieces + b} pieces* for ${bhd(d.price)}${d.trips ? ` · ${d.trips} free deliveries` : ""}`));
@@ -315,7 +331,7 @@ function giftSalesMsg(g, settings) {
   return [...ar, "", ...en].join("\n");
 }
 const giftCtx = (g) => !g.problem
-  ? ` 🎁 العميل أرسل كود الهدية ${g.code} وهو كود صالح: +${g.bonus} قطعة مجاناً عند شراء ${g.packages.length ? `إحدى هذه الباقات: ${g.packages.join("، ")}` : "الباقة الخاصة به (الموظف يوضح تفاصيلها)"}${g.expiresAt ? ` — صالح لين ${arDay(g.expiresAt)}` : ""}. هنّئه بفرح وأكد إن الكود صالح، وإن القطع المجانية تنضاف لباقته عند الشراء (الموظف يطبّقها في المحل أو عند الاستلام — الكود محفوظ في المحادثة)، ثم اسأله أي باقة يبي وتبينا نستلم ملابسه. لا تعرض أي كود آخر ولا باقة غير المذكورة.`
+  ? ` 🎁 العميل أرسل كود الهدية ${g.code} وهو كود صالح: +${g.bonus} قطعة مجاناً عند شراء ${g.packages.length ? `إحدى هذه الباقات: ${g.packages.join("، ")}` : "الباقة الخاصة به (الموظف يوضح تفاصيلها)"}${g.expiresAt ? ` — صالح لين ${arDay(g.expiresAt)}` : ""}. هنّئه بفرح وأكد إن الكود صالح، وإن القطع المجانية تنضاف لباقته تلقائياً عند الاشتراك، ثم اسأله أي باقة يبي — وبعدها اتبع القاعدة 20 (الدفع ثم العنوان ثم الموعد). لا تعرض أي كود آخر ولا باقة غير المذكورة.`
   : ` 🎁 العميل أرسل كود الهدية ${g.code} لكنه غير صالح (${g.problem === "expired" ? `انتهت صلاحيته${g.expiresAt ? ` في ${arDay(g.expiresAt)}` : ""}` : g.problem === "used_up" ? "استُخدم الحد الأقصى" : g.problem === "used_by_you" ? "استخدمه هذا العميل من قبل — مرة واحدة لكل عميل" : g.problem === "not_for_you" ? "خاص بعملاء آخرين" : g.problem === "claimed" ? "مفعّل لهذا العميل من قبل" : "موقوف"}). اعتذر له بلطف ووضّح السبب باختصار، واعرض عليه الباقات والعروض الحالية، ولا تعده بأي قطع مجانية.`;
 // "دخول" / "login" etc. sent alone: the customer wants into the customer app — answered with a personal one-tap link
 const APP_LOGIN_WORD = /^\s*(دخول|تسجيل (?:ال)?دخول|ادخل|أدخل|دخلني|رابط (?:ال)?(?:تطبيق|دخول)|(?:ال)?تطبيق|login|log in|sign in|app)\s*[.!؟?]*\s*$/i;
@@ -392,6 +408,49 @@ async function runTool(name, input, ctx) {
     await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
     ctx.flag = "pickup";
     return { ok: true, status: "REQUEST SENT — waiting for staff confirmation (not confirmed yet)", day, slot: SLOTS[input.slot] };
+  }
+  if (name === "book_package") {
+    const today = bhNow().date;
+    const day = input.day === "today" ? today : input.day === "tomorrow" ? addDays(today, 1) : /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? input.day : "";
+    if (!day || day < today) return { ok: false, error: "Ask for a valid day (today, tomorrow or a date)." };
+    if (!String(input.address || "").trim() && !String(input.area || "").trim()) return { ok: false, error: "Ask for the address or the 📍 location." };
+    const defs = (settings.packageDefs || []).filter((d) => d && !d.private && Number(d.pieceCount) > 0);
+    const norm = (t) => toLatin(String(t || "")).toLowerCase().replace(/\s+/g, " ").trim();
+    let def = defs.find((d) => norm(d.name) === norm(input.package_name) || d.id === input.package_name);
+    if (!def) { const m = defs.filter((d) => norm(input.package_name).includes(norm(d.name)) || norm(d.name).includes(norm(input.package_name))); if (m.length === 1) def = m[0]; }
+    if (!def) return { ok: false, error: "Unknown package — ask the customer which one, using the exact names from the shop data.", packages: defs.map((d) => d.name) };
+    // the real price & pieces: a live offer, then the customer's gift code (claimed on WhatsApp or sent in this chat)
+    const o = shopOffers(settings, today).live.find((x) => offerFits(x, def));
+    let price = r3(def.price), pieces = Math.floor(Number(def.pieceCount));
+    if (o && o.kind === "discount") price = r3(def.price * (1 - Number(o.value) / 100));
+    if (o && o.kind === "bonus") pieces += Math.floor(Number(o.value));
+    const g = ctx.gift && !ctx.gift.problem && (!(ctx.gift.pkgIds || []).length || ctx.gift.pkgIds.includes(def.id)) ? ctx.gift : null;
+    if (g) pieces += g.bonus;
+    let c = cust;
+    if (!c) {
+      const name = String(input.customer_name || "").trim() || thread.name || "";
+      if (!name) return { ok: false, error: "Ask for the customer's name first." };
+      const adSource = await adSourceOf(D, shop, phone);
+      c = { id: uid(), name, phone, area: input.area || "", address: input.address || "", notes: `أُضيف عبر واتساب${adSource ? ` — المصدر: ${adSource}` : ""}`, balance: 0, openingBalance: 0, createdAt: new Date().toISOString(), source: "whatsapp", ...(adSource ? { adSource } : {}) };
+      await D.post("records", { shop_id: shop, collection: "customers", record_id: c.id, data: c }, "return=minimal");
+      ctx.cust = c;
+    }
+    const bp = settings.benefitPay || {}, payNow = input.pay === "benefitpay" && !!bp.number;
+    const pkgBuy = { packageId: def.id, name: def.name, price, pieces, basePieces: Math.floor(Number(def.pieceCount)), ...(o ? { offerId: o.id, offerTitle: o.title } : {}), ...(g ? { giftCode: g.code, giftBonus: g.bonus } : {}), pay: input.pay === "benefitpay" ? "benefitpay" : "on_pickup", at: new Date().toISOString() };
+    const where = [input.area, input.address].filter((x) => String(x || "").trim()).join(" — ");
+    const summary = `🛒 طلب اشتراك باقة «${def.name}» — ${pieces} قطعة${g ? ` (🎁 ${g.code} +${g.bonus})` : ""} — ${bd(price)} — ${pkgBuy.pay === "benefitpay" ? "💳 يدفع BenefitPay الحين (تأكد من وصول المبلغ)" : "💵 يدفع وقت الاستلام"} — استلام ${day} ${SLOTS[input.slot] || input.slot} — ${where}${input.notes ? ` — ${input.notes}` : ""}`;
+    ctx.flag = "pickup";
+    ctx.patch = { ...(ctx.patch || {}), waiting: true };
+    ctx.note = summary;
+    // never two open pickups for one customer: an open one stays, staff get the package request in the chat
+    const open = (await records(D, shop, "suspended_orders", `&data->>customerId=eq.${enc(c.id)}&data->>kind=eq.pickup`).catch(() => []))[0];
+    if (!open) {
+      const now = new Date().toISOString(), id = uid();
+      const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: where, date: day, slot: input.slot, drop: true, pkgBuy, notes: [`🛒 باقة «${def.name}» ${pieces} قطعة — ${bd(price)} — ${pkgBuy.pay === "benefitpay" ? "BenefitPay" : "يدفع عند الاستلام"}`, g ? `🎁 كود ${g.code}: +${g.bonus} قطعة` : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
+      await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
+    } else ctx.note = `${summary}\n📥 العميل عنده موعد استلام مفتوح من قبل (${open.date || "بأقرب وقت"} ${SLOTS[open.slot] || ""}) — لم يُضف حجز ثانٍ`;
+    return { ok: true, status: open ? "PACKAGE REQUEST SENT — the customer already had an open pickup; staff were told (no second pickup booked)" : "PACKAGE + PICKUP REQUEST SENT — staff confirm the pickup time and activate the package after payment (not active yet)", package: def.name, pieces, price: bd(price), ...(g ? { gift: `+${g.bonus} قطعة (${g.code})` } : {}), pickup: `${day} ${SLOTS[input.slot] || input.slot}`,
+      payment: payNow ? { how: "BenefitPay", to_number: bp.number, ...(bp.name ? { name: bp.name } : {}), amount: bd(price), note_to_write: `باقة ${c.name}`, after: "ask the customer to send the receipt screenshot here" } : input.pay === "benefitpay" ? { how: "BenefitPay number not set in the system — tell the customer to pay at pickup or that staff will send the payment details" } : { how: "cash or card at pickup", amount: bd(price) } };
   }
   if (name === "request_delivery") {
     const today = bhNow().date;
@@ -629,10 +688,16 @@ async function handleValue(env, deps, value) {
     if (giftNow) await D.post("wa_messages", { shop_id: shop, phone, dir: "note", who: "system", body: `🎁 العميل أرسل كود الهدية ${ctx.gift.code} — ${ctx.gift.problem ? `غير صالح (${ctx.gift.problem === "expired" ? "منتهي" : ctx.gift.problem === "used_up" ? "مستنفد" : ctx.gift.problem === "used_by_you" ? "استخدمه من قبل" : ctx.gift.problem === "not_for_you" ? "خاص بعملاء آخرين" : "موقوف"})` : `صالح: +${ctx.gift.bonus} قطعة — طبّقه عند «بيع باقة» في ملف العميل`}` }, "return=minimal").catch(() => {});
     else if (!media && (settings.discountCodes || []).some((c) => c && c.type === "pkgbonus")) {
       const earlier = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${phone}&dir=eq.in&order=at.desc&limit=${HISTORY}`).catch(() => []);
-      for (const h of earlier || []) { const g = await giftCodeIn(D, shop, settings, h.body, cust).catch(() => null); if (g) { if (!g.problem) ctx.gift = g; break; } }
+      for (const h of earlier || []) { const g = await giftCodeIn(D, shop, settings, h.body, cust).catch(() => null); if (g) { if (!g.problem) ctx.gift = g; else if (g.problem === "claimed") ctx.gift = { ...g, problem: "", claimed: true }; break; } }
     }
     let reply = "";
-    if (media) {
+    // 🧾 a photo right after a BenefitPay package booking is most likely the transfer receipt
+    const payPending = media && cust && m.type === "image" ? (await records(D, shop, "suspended_orders", `&data->>customerId=eq.${enc(cust.id)}&data->>kind=eq.pickup`).catch(() => [])).find((r) => r.pkgBuy && r.pkgBuy.pay === "benefitpay" && !r.pkgBuy.soldPkgId && Date.now() - new Date(r.createdAt || 0).getTime() < 3 * 86400e3) : null;
+    if (payPending) {
+      ctx.patch = { waiting: true, flag: "pickup" };
+      ctx.note = `🧾 العميل أرسل صورة — غالباً إيصال BenefitPay لباقة «${payPending.pkgBuy.name}» (${bd(payPending.pkgBuy.price)}). تأكد من وصول المبلغ ثم «بيع الباقة الآن» من صفحة التوصيل.`;
+      reply = "وصلنا الإيصال، مشكور 🙏 الموظف بيتأكد من وصول المبلغ ويفعّل باقتك، ونرتّب الاستلام في موعدك 🚚\nGot your receipt, thank you 🙏 we'll confirm the payment and activate your package.";
+    } else if (media) {
       ctx.patch = { waiting: true, flag: "media" };
       // one acknowledgement per burst of photos/voice notes (marked with a zero-width space), not one per file
       const outs = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${phone}&dir=eq.out&order=at.desc&limit=4`).catch(() => []);
@@ -660,7 +725,7 @@ async function handleValue(env, deps, value) {
       // context for this turn rides inside the customer's last message (works on every model; no system-role message)
       // language of THIS message decides the reply (the history is mostly Arabic campaign messages, which pulled English customers into Arabic)
       const enMsg = !media && !/[\u0600-\u06FF]/.test(text) && (String(text).match(/[A-Za-z]{2,}/g) || []).length >= 2;
-      const ctxText = `[سياق من النظام — ليس من العميل]${enMsg ? " ⚠️ رسالة العميل الأخيرة مكتوبة بالإنجليزية بالكامل: ردك عليها لازم يكون بالإنجليزية فقط (English only)، حتى لو رسائلنا السابقة في المحادثة كانت بالعربي." : ""} الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift ? ` (العميل أرسل سابقاً في المحادثة كود الهدية ${ctx.gift.code} الصالح: +${ctx.gift.bonus} قطعة — يُضاف تلقائياً لطلب الاستلام.)` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
+      const ctxText = `[سياق من النظام — ليس من العميل]${enMsg ? " ⚠️ رسالة العميل الأخيرة مكتوبة بالإنجليزية بالكامل: ردك عليها لازم يكون بالإنجليزية فقط (English only)، حتى لو رسائلنا السابقة في المحادثة كانت بالعربي." : ""} الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift ? ` 🎁 العميل ${ctx.gift.claimed ? "فعّل" : "أرسل"} سابقاً كود الهدية ${ctx.gift.code} وهو صالح ومحفوظ باسمه: +${ctx.gift.bonus} قطعة مجاناً تنضاف تلقائياً لما يشترك (book_package يحسبها). لا تقل «الموظف يأكد الهدية» — أكّدها أنت (احسب القطع بعد الهدية) واطلب الدفع ثم العنوان (القاعدة 20).` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
       const last = msgs[msgs.length - 1];
       if (last && last.role === "user") last.content = [{ type: "text", text: ctxText }, ...(typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content)];
       else msgs.push({ role: "user", content: ctxText });

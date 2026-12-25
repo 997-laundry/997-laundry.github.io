@@ -8188,7 +8188,8 @@
     if (!def) return {};
     return { expiresAt: Number(def.validDays) > 0 ? FIN.addDays(todayStr(), Number(def.validDays)) : "", dlvTrips: def.dlvTrips, dlvPeriod: def.dlvPeriod, schedule: null };
   }
-  function sellPackageToCustomer(customerId) {
+  function sellPackageToCustomer(customerId, pre) {
+    pre = pre || {}; // from a WhatsApp package booking: { defId, method, onSold(cp) }
     // choosing another package refills its terms (one listener on the page, so it never misses a form opened later)
     if (!window.__pkgTermsRefill) {
       window.__pkgTermsRefill = true;
@@ -8206,14 +8207,14 @@
     openQuickForm({
       title: `بيع باقة لـ ${cust.name}`, sub: (() => { const live = (settings.offers || []).filter((o) => offerLive(o) && o.kind !== "info"); return live.length ? `🎉 ${live.map((o) => `${o.title}: ${offerBenefit(o)} (${OL(...(OFFER_SCOPES[o.scope] || OFFER_SCOPES.all))}) حتى ${o.to}`).join(" · ")} — يُطبّق تلقائياً` : "اختر الباقة وطريقة التحصيل"; })(),
       fields: [
-        { id: "defId", label: "الباقة", type: "select", options: settings.packageDefs.map((p) => { const o = offerForPkg(p), ot = o ? offerTerms(p, o) : null; return { value: p.id, label: `${p.name} — ${ot ? `${ot.pieces} قطعة (🎉 ${offerBenefit(o)})` : `${p.pieceCount} قطعة`} — ${money(ot ? ot.price : p.price)} — ${garmentsLabel(p.garments, 3)}` }; }) },
-        { id: "method", label: "طريقة التحصيل", type: "select", value: "cash", options: [
+        { id: "defId", label: "الباقة", type: "select", ...(pre.defId && settings.packageDefs.some((p) => p.id === pre.defId) ? { value: pre.defId } : {}), options: settings.packageDefs.map((p) => { const o = offerForPkg(p), ot = o ? offerTerms(p, o) : null; return { value: p.id, label: `${p.name} — ${ot ? `${ot.pieces} قطعة (🎉 ${offerBenefit(o)})` : `${p.pieceCount} قطعة`} — ${money(ot ? ot.price : p.price)} — ${garmentsLabel(p.garments, 3)}` }; }) },
+        { id: "method", label: "طريقة التحصيل", type: "select", value: ["cash", "card", "benefitpay", "bank_transfer"].includes(pre.method) ? pre.method : "cash", options: [
           { value: "cash", label: "نقداً" }, { value: "card", label: "بطاقة" },
           { value: "benefitpay", label: "Benefit Pay" }, { value: "bank_transfer", label: "تحويل بنكي" },
         ] },
         bpRefField(),
         ...((settings.discountCodes || []).some((c) => isPkgCode(c) && c.active !== false) ? [{ id: "giftCode", label: `🎁 كود هدية (اختياري)${pendingClaimsFor(customerId).length ? ` — ✅ أرسله العميل على واتساب: ${pendingClaimsFor(customerId).map((g) => `${g.code} (+${g.bonus})`).join("، ")}` : codesForCustomer(customerId, true).filter(isPkgCode).length ? ` — لهذا العميل: ${codesForCustomer(customerId, true).filter(isPkgCode).map((c) => c.code).join("، ")}` : ""}`, type: "text", value: (pendingClaimsFor(customerId)[0] || {}).code || "" }] : []),
-        ...pkgTermsFields(defTerms(settings.packageDefs[0]), false),
+        ...pkgTermsFields(defTerms(settings.packageDefs.find((p) => p.id === pre.defId) || settings.packageDefs[0]), false),
       ],
       onSubmit: (v) => {
         const def = settings.packageDefs.find((p) => p.id === v.defId);
@@ -8252,6 +8253,7 @@
           openWhatsApp(cust.phone, waMsg("package", { name: cust.name, pkg: def.name, pieces: ot.bonus ? `${ot.pieces} (${def.pieceCount} + ${ot.bonus} ${gift ? (lang === "ar" ? (ot.bonus - giftN ? "هدية العرض والكود 🎁" : "هدية الكود 🎁") : "bonus 🎁") : lang === "ar" ? "هدية العرض" : "offer bonus"}${gift ? "" : " 🎉"})` : ot.pieces, garments: garmentsLabel(def.garments, 6), price: money(ot.price), method: paymentLabel(v.method), bonus: [def.bonus, offer ? (lang === "ar" ? `🎉 ${offer.title}${ot.pct ? ` — خصم ${ot.pct}%` : ""}` : `🎉 ${offer.titleEn || offer.title}${ot.pct ? ` — ${ot.pct}% off` : ""}`) : ""].filter(Boolean).join(" + "), rules: pkgRulesText(def), dlv: [dlvCfg().on && pkgTrips(cp).n > 0 ? (lang === "ar" ? `${pkgTrips(cp).n} مشاوير استلام/توصيل مجانية ${pkgTrips(cp).period === "total" ? "طوال مدة الباقة" : "كل شهر"}` : `${pkgTrips(cp).n} free pickup/delivery trips ${pkgTrips(cp).period === "total" ? "for the whole package" : "every month"}`) : "", dlvCfg().on && dlvCfg().pkgRoute ? (lang === "ar" ? ROUTE_AR : ROUTE_EN) : "", cp.expiresAt ? (lang === "ar" ? `⏳ الباقة صالحة حتى ${cp.expiresAt}` : `⏳ Valid until ${cp.expiresAt}`) : "", cp.schedule ? (lang === "ar" ? `📅 موعد استلامك الثابت: كل ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}` : `📅 Your regular pickup: every ${weekdayName(cp.schedule.day)} · ${slotLabel(cp.schedule.slot)}`) : ""].filter(Boolean).join("\n") }));
           logActivity(`إرسال تأكيد باقة واتساب — ${cust.name} — ${def.name}`);
         });
+        if (typeof pre.onSold === "function") { try { pre.onSold(cp); } catch (e) { /* ignore */ } }
         renderCustomersPage();
         if (customerProfileDialog.open) setTimeout(renderCustomerProfile, 150);
       },
@@ -8636,6 +8638,8 @@
         <div class="dlv-line">📍 ${esc(r.address || "—")}</div>
         <div class="dlv-line">⏰ <b>${esc(whenLabel(r.date, r.slot))}</b>${late ? ` · <b style="color:var(--danger)">${DL("متأخر", "Late")}</b>` : ""} · ${r.drop !== false ? DL("📦 مع توصيل", "📦 with delivery back") : DL("🏪 يستلم من المحل", "🏪 collects at shop")}</div>
         ${r.notes ? `<div class="dlv-line section-note">📝 ${esc(r.notes)}</div>` : ""}
+        ${r.pkgBuy ? `<div class="dlv-pkgbuy">🛒 ${DL("يبي يشترك في باقة", "Wants to buy a package")}: <b>${esc(r.pkgBuy.name || "")}</b> · ${r.pkgBuy.pieces || "?"} ${DL("قطعة", "pcs")}${r.pkgBuy.giftCode ? ` (🎁 ${esc(r.pkgBuy.giftCode)} +${r.pkgBuy.giftBonus || 0})` : ""} · <b>${money(r.pkgBuy.price)}</b> · ${r.pkgBuy.pay === "benefitpay" ? DL("💳 قال بيدفع BenefitPay — تأكد من وصول المبلغ", "💳 will pay by BenefitPay — check the money arrived") : DL("💵 يدفع عند الاستلام", "💵 pays on pickup")}
+          ${r.pkgBuy.soldPkgId ? `<div>✅ ${DL("تم بيع الباقة", "Package sold")}</div>` : `<button type="button" class="mini-btn" data-req-sellpkg="${r.id}">🎟 ${DL("بيع الباقة الآن", "Sell the package now")}</button>`}</div>` : ""}
         ${st === "collected" ? `<div class="dlv-line">🛍 <b>${r.bags || "?"}</b> ${DL("أكياس", "bags")}${r.pcsEst ? ` · ~${r.pcsEst} ${DL("قطعة", "pcs")}` : ""} · ${esc(r.driver || "")} · ${fmtDT(r.collectedAt)}</div>` : ""}
         ${tries(r)}
         ${r.needsConfirm ? `<div class="dlv-wa">${r.source === "app" ? `📱 ${DL("طلب من تطبيق العملاء — بانتظار تأكيدك للعميل", "Request from the customer app — waiting for you to confirm")}` : `📲 ${DL("طلب من واتساب (المساعد الذكي) — بانتظار تأكيدك للعميل", "Request from WhatsApp (AI assistant) — waiting for you to confirm")}`}</div><button type="button" class="primary-btn dlv-main" data-req-confirm="${r.id}">✓ ${DL("تأكيد الموعد للعميل", "Confirm the pickup to the customer")}</button>`
@@ -8763,6 +8767,13 @@
       if (c.phone) openWhatsApp(c.phone, waMsg("pickup_onway", { name: c.name, address: r.address }));
       window.open(navUrl(r.address), "_blank", "noopener");
       renderDeliveryPage();
+    }));
+    q("[data-req-sellpkg]").forEach((b) => (b.onclick = () => {
+      const r = suspendedOrders.find((x) => x.id === b.dataset.reqSellpkg); if (!r || !r.pkgBuy) return;
+      requireOverride("balance_tx", "بيع باقة لعميل", () => sellPackageToCustomer(r.customerId, { defId: r.pkgBuy.packageId, method: r.pkgBuy.pay === "benefitpay" ? "benefitpay" : "cash", onSold: (cp) => {
+        r.pkgBuy = { ...r.pkgBuy, soldPkgId: cp.id, soldAt: new Date().toISOString() }; saveReqs();
+        logActivity(`🎟 بيع باقة من طلب واتساب — ${r.customerName} — ${cp.name}`); renderDeliveryPage();
+      } }));
     }));
     q("[data-req-collected]").forEach((b) => (b.onclick = () => {
       const r = suspendedOrders.find((x) => x.id === b.dataset.reqCollected); if (!r) return;

@@ -760,3 +760,39 @@ test("🌐 a message written fully in English is answered in English, even when 
   const l2 = ai.calls[1].messages[ai.calls[1].messages.length - 1];
   assert.doesNotMatch(l2.content[0].text, /English only/);
 });
+
+test("🛒 package sale end to end: gift code claimed → «50» → booking with the real price, gift pieces, BenefitPay details; receipt photo noted; no second pickup", async () => {
+  const handle = await load(), w = world();
+  w.settings.benefitPay = { number: "39599902", name: "997 Laundry" };
+  w.settings.discountCodes.push({ code: "GIFT25", type: "pkgbonus", bonus: 25, pkgIds: [], scope: "all", oncePerCustomer: true, active: true, autoWa: true });
+  // the code is activated at once (no AI), then the customer answers «50»
+  await handle(hook(inbound("97333111111", "GIFT25")), ENV, { fetch: w.f, ai: fakeAI([text("x")]) });
+  const ai = fakeAI([
+    (p) => { const ctx = JSON.stringify(p.messages[p.messages.length - 1].content); assert.match(ctx, /GIFT25 وهو صالح ومحفوظ باسمه: \+25/); assert.ok(p.tools.find((t) => t.name === "book_package")); assert.match(p.system[0].text, /بيع الباقة وحجزها/);
+      return tool("book_package", { package_name: "package 50PS", customer_name: "", area: "الرفاع", address: "📍 موقعي: https://maps.google.com/?q=26.1,50.5", day: "tomorrow", slot: "evening", pay: "benefitpay", notes: "" }); },
+    (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content);
+      assert.equal(r.ok, true); assert.equal(r.pieces, 75); assert.equal(r.price, "16.900 د.ب"); assert.equal(r.payment.to_number, "39599902"); assert.equal(r.payment.amount, "16.900 د.ب");
+      return text("تم ✅ وصل طلبك. حوّل 16.900 د.ب على BenefitPay وأرسل الإيصال هنا"); }]);
+  await handle(hook(inbound("97333111111", "50")), ENV, { fetch: w.f, ai });
+  const req = w.recs.find((r) => r.collection === "suspended_orders");
+  assert.ok(req && req.data.kind === "pickup" && req.data.needsConfirm && req.data.drop === true);
+  assert.deepEqual([req.data.pkgBuy.packageId, req.data.pkgBuy.pieces, req.data.pkgBuy.price, req.data.pkgBuy.giftCode, req.data.pkgBuy.pay], ["p50", 75, 16.9, "GIFT25", "benefitpay"]);
+  assert.match(req.data.address, /maps\.google\.com/);
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /🛒 طلب اشتراك باقة «Package 50ps» — 75 قطعة/.test(m.body)), "staff alerted in the chat");
+  assert.equal(w.threads[0].flag, "pickup"); assert.equal(w.threads[0].waiting, true);
+  // receipt photo: thanked, staff told to check the money, no AI call
+  const calls = ai.calls.length;
+  await handle(hook(inbound("97333111111", "", { type: "image", image: { id: "img1" }, text: undefined })), ENV, { fetch: w.f, ai });
+  assert.equal(ai.calls.length, calls);
+  assert.match(w.sent[w.sent.length - 1].text.body, /وصلنا الإيصال/);
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /إيصال BenefitPay لباقة «Package 50ps» \(16\.900/.test(m.body)));
+  // booking again: refused as a second pickup
+  const ai2 = fakeAI([tool("book_package", { package_name: "Package 50ps", customer_name: "", area: "الرفاع", address: "مجمع 905", day: "tomorrow", slot: "morning", pay: "on_pickup", notes: "" }),
+    (p) => { assert.match(p.messages[p.messages.length - 1].content[0].content, /already had an open pickup/); return text("طلبك موجود عندنا"); }]);
+  await handle(hook(inbound("97333111111", "احجز لي مرة ثانية")), ENV, { fetch: w.f, ai: ai2 });
+  assert.equal(w.recs.filter((r) => r.collection === "suspended_orders").length, 1);
+  // private and unknown packages are never booked
+  const ai3 = fakeAI([tool("book_package", { package_name: "B-spc", customer_name: "", area: "الرفاع", address: "x", day: "tomorrow", slot: "morning", pay: "on_pickup", notes: "" }),
+    (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content); assert.equal(r.ok, false); assert.deepEqual(r.packages, ["Package 50ps"]); return text("أي باقة؟"); }]);
+  await handle(hook(inbound("97333222222", "ابي الباقة الخاصة")), ENV, { fetch: w.f, ai: ai3 });
+});

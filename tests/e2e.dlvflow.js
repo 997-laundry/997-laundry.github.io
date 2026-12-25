@@ -128,6 +128,22 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   await nav("delivery"); await wait(200);
   check("…and its card is marked 📱 App with a confirm button", /التطبيق/.test(await page.textContent('[data-card="ap1"]')) && await page.isVisible('[data-req-confirm="ap1"]'));
 
+  /* 5c) a package bought on WhatsApp: the card shows the package, price, payment and a «sell now» button that opens the sale pre-filled */
+  await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem("l997_settings")); st.packageDefs = [{ id: "p20", name: "Package 20ps", serviceType: "washiron", pieceCount: 20, price: 7, validDays: 30, garments: [] }, { id: "p50", name: "Package 50ps", serviceType: "washiron", pieceCount: 50, price: 16.9, validDays: 60, garments: [] }]; localStorage.setItem("l997_settings", JSON.stringify(st));
+    const cs = JSON.parse(localStorage.getItem("l997_customers")); cs.push({ id: "c_pk", name: "Pkg Lady", phone: "97333440044", balance: 0, createdAt: new Date().toISOString() }); localStorage.setItem("l997_customers", JSON.stringify(cs));
+    const a = JSON.parse(localStorage.getItem("l997_suspended_orders")); a.unshift({ id: "pk1", kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: "c_pk", customerName: "Pkg Lady", address: "الرفاع — https://maps.google.com/?q=26.1,50.5", date: "", slot: "evening", drop: true, pkgBuy: { packageId: "p50", name: "Package 50ps", price: 16.9, pieces: 75, giftCode: "GIFT25", giftBonus: 25, pay: "benefitpay" }, status: "new", items: [], createdAt: new Date().toISOString() }); localStorage.setItem("l997_suspended_orders", JSON.stringify(a));
+  });
+  await page.reload(); await page.waitForSelector("#au_user, body:not(.auth-locked)");
+  if (await page.isVisible("#au_user")) { await page.fill("#au_user", "owner"); await page.fill("#au_pass", PW); await page.click("#au_form button[type=submit]"); await page.waitForSelector("body:not(.auth-locked)"); }
+  await closeAll(); await nav("delivery"); await wait(250);
+  const pkCard = await page.textContent('[data-card="pk1"]');
+  check("🛒 WhatsApp package booking: the card shows package, pieces with gift, price and BenefitPay", /Package 50ps/.test(pkCard) && /75/.test(pkCard) && /GIFT25/.test(pkCard) && /16\.900/.test(pkCard) && /BenefitPay/.test(pkCard), pkCard);
+  await page.click('[data-req-sellpkg="pk1"]'); await wait(300);
+  if (await page.isVisible("#ovPw")) { await page.fill("#ovPw", PW); await page.click("#ovOk"); await wait(300); }
+  check("«sell the package now» opens the sale with the package and BenefitPay chosen", await page.isVisible("#qf_defId") && (await page.inputValue("#qf_defId")) === "p50" && (await page.inputValue("#qf_method")) === "benefitpay");
+  await closeAll();
+
   /* 6) phone */
   await page.setViewportSize({ width: 390, height: 844 }); await wait(200);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
