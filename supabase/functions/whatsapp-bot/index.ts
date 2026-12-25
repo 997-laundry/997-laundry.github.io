@@ -117,6 +117,34 @@ function publicGiftLines(settings) {
   });
 }
 
+// 🗓 weekly delivery route (Settings → Delivery): nearby areas share a day (index = weekday, 0 = Sunday); same default as the system
+const ROUTE_DEFAULT = {
+  daily: "الرفاع، الرفاع الشرقي، الرفاع الغربي، البحير، الحجيات، عوالي، الرفاع فيوز، بوكوارة",
+  days: ["مدينة عيسى، سند، جرداب، توبلي، الكورة، جد علي، النويدرات، المعامير، العكر، سترة، عسكر، جو", "المنامة، العدلية، الجفير، أم الحصم، القضيبية، الحورة، الماحوز، الغفول، السلمانية، الزنج، السيف، السنابس", "مدينة حمد، عالي، سلماباد، بوري، مدينة زايد، الزلاق، دار كليب، صدد، شهركان، الهملة، دمستان، كرزكان", "المحرق، عراد، الحد، قلالي، البسيتين، سماهيج، الدير، أمواج، ديار المحرق", "سار، الجنبية، البديع، الجسرة، جنوسان، باربار، الدراز، المرخ، الشاخورة، القرية، بوقوة، الحجر، مقابة، السهلة، كرانة، جد حفص، الديه، أبوصيبع", "", "مدينة عيسى، سند، توبلي، جد علي، مدينة حمد، عالي، سلماباد، المنامة، الجفير، العدلية"],
+  slot: "evening",
+};
+const WD_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const routeList = (t) => String(t || "").split(/[،,\n؛;]+/).map((x) => x.trim()).filter(Boolean);
+const normArea = (t) => " " + String(t || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/(^|\s)ال/g, "$1").replace(/[^\u0600-\u06FFa-z0-9]+/g, " ").replace(/\s+/g, " ").trim() + " ";
+function routeCfg(settings) {
+  const r = settings.deliveryRoutes;
+  if (!r || !Array.isArray(r.days)) return ROUTE_DEFAULT;
+  return { daily: String(r.daily || ""), days: [0, 1, 2, 3, 4, 5, 6].map((i) => String(r.days[i] || "")), slot: r.slot || "evening" };
+}
+function routeDaysFor(settings, addr) {
+  const a = normArea(addr), rc = routeCfg(settings);
+  if (!a.trim()) return [];
+  const hit = (list) => routeList(list).some((n) => { const k = normArea(n); return k.trim() && a.includes(k); });
+  if (hit(rc.daily)) return [0, 1, 2, 3, 4, 5, 6];
+  return [0, 1, 2, 3, 4, 5, 6].filter((i) => hit(rc.days[i]));
+}
+function routeLine(settings) {
+  const rc = routeCfg(settings), order = [6, 0, 1, 2, 3, 4, 5];
+  const days = order.filter((i) => routeList(rc.days[i]).length).map((i) => `${WD_AR[i]}: ${routeList(rc.days[i]).join("، ")}`);
+  if (!days.length && !routeList(rc.daily).length) return "";
+  return `\n🗓 جدول خط التوصيل (المناطق القريبة في نفس اليوم — ${SLOTS[rc.slot] || SLOTS.evening}):\n${days.map((d) => `- ${d}`).join("\n")}${routeList(rc.daily).length ? `\n- كل يوم: ${routeList(rc.daily).join("، ")}` : ""}\nلما تحجز استلام أو توصيل: اعرف منطقة العميل واقترح عليه أقرب يوم يمر فيه خطنا على منطقته (اليوم أو بكرة إذا متاح) — ولعميل الباقة المشوار على الخط مجاني حتى بعد ما تخلص مشاويره المجانية. إذا يبي يوم ثاني نقدر، والموظف يأكد الموعد. إذا منطقته مو في الجدول احجز عادي والموظف يرتّب.`;
+}
+
 function knowledge(settings, profile, garments) {
   // an item added by staff carries its own prices until the owner sets them in the price list (the price list wins)
   const own = {}; (garments || []).forEach((g) => { if (g && g.id && g.prices) Object.entries(g.prices).forEach(([sv, v]) => { own[`${g.id}_${sv}`] = v; }); });
@@ -158,6 +186,7 @@ function knowledge(settings, profile, garments) {
     `\nالاستلام والتوصيل: ${dlv.on ? `متوفر. عميل بدون باقة: ${bd(dlv.fee)} للمشوار. عميل الباقة: مشاوير مجانية حسب باقته ثم ${bd(dlv.pkgFee)}${dlv.pkgRoute ? ` — إلا إذا كان على خط توصيلنا فالمشوار مجاني بدون رسوم حتى بعد ما تخلص مشاويره المجانية (الموظف يأكد إنه على الخط). هذي ميزة قوية لبيع الباقات: اذكرها بحماس كل ما عرضت الباقات أو قارنت بين الدفع بالقطعة والباقة` : ""}.${dlv.freeOver > 0 ? ` مجاني للطلب من ${bd(dlv.freeOver)}.` : ""} أوقات الاستلام: صباحاً 8–12، ظهراً 12–4، مساءً 4–8، ليلاً 8–12.` : "غير متوفر حالياً."}`,
     (() => { const bp = settings.benefitPay || {}, ib = String(bp.iban || "").replace(/\s+/g, "").toUpperCase().replace(/(.{4})/g, "$1 ").trim();
       return bp.number || ib ? `طرق الدفع: نقداً أو بالبطاقة عند الاستلام${bp.number ? `، أو BenefitPay على الرقم ${bp.number}${bp.name ? ` باسم ${bp.name}` : ""}` : ""}${ib ? `، أو تحويل للآيبان ${ib}` : ""} — مع كتابة رقم الطلب في ملاحظة التحويل.` : "الدفع: نقداً أو بالبطاقة أو BenefitPay عند الاستلام."; })(),
+    routeLine(settings),
     cfg.areas ? `مناطق التوصيل: ${cfg.areas}` : "مناطق التوصيل: غير محددة في النظام — الموظف يؤكد التغطية عند تأكيد الموعد.",
     cfg.extra ? `\nمعلومات إضافية من المالك:\n${cfg.extra}` : "",
   ].filter(Boolean).join("\n");
@@ -425,7 +454,8 @@ async function runTool(name, input, ctx) {
       return { ok: true, status: "ALREADY BOOKED — this customer already has an open pickup request; staff were told about the requested change. Do not say a second pickup was booked.", existing_day: open.date || "", existing_slot: SLOTS[open.slot] || "" };
     }
     const now = new Date().toISOString(), id = uid();
-    const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: [input.area, input.address].filter((x) => String(x || "").trim()).join(" — "), date: day, slot: input.slot, drop: !!input.deliver_back, ...(input.urgent === true ? { urgent: true } : {}), notes: [input.urgent === true ? "⚡ مستعجل — استلام بأقرب وقت وتنظيف مستعجل" : "", ctx.gift && !ctx.gift.problem ? `🎁 كود هدية ${ctx.gift.code}: +${ctx.gift.bonus} قطعة مع الباقة` : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
+    const rDays = routeDaysFor(settings, [input.area, input.address].join(" ")), onRoute = rDays.includes(new Date(day + "T12:00:00Z").getUTCDay());
+    const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: [input.area, input.address].filter((x) => String(x || "").trim()).join(" — "), date: day, slot: input.slot, drop: !!input.deliver_back, ...(onRoute ? { route: true } : {}), ...(input.urgent === true ? { urgent: true } : {}), notes: [onRoute ? "🛣️ على خط التوصيل" : "", input.urgent === true ? "⚡ مستعجل — استلام بأقرب وقت وتنظيف مستعجل" : "", ctx.gift && !ctx.gift.problem ? `🎁 كود هدية ${ctx.gift.code}: +${ctx.gift.bonus} قطعة مع الباقة` : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
     await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
     ctx.flag = "pickup";
     return { ok: true, status: "REQUEST SENT — waiting for staff confirmation (not confirmed yet)", day, slot: SLOTS[input.slot] };
@@ -469,7 +499,8 @@ async function runTool(name, input, ctx) {
     const open = (await records(D, shop, "suspended_orders", `&data->>customerId=eq.${enc(c.id)}&data->>kind=eq.pickup`).catch(() => []))[0];
     if (!open) {
       const now = new Date().toISOString(), id = uid();
-      const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: where, date: day, slot: input.slot, drop: true, pkgBuy, notes: [`🛒 باقة «${def.name}» ${pieces} قطعة — ${bd(price)} — ${pkgBuy.pay === "benefitpay" ? "BenefitPay" : "يدفع عند الاستلام"}`, g ? `🎁 كود ${g.code}: +${g.bonus} قطعة` : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
+      const onRoute = routeDaysFor(settings, where).includes(new Date(day + "T12:00:00Z").getUTCDay());
+      const req = { id, kind: "pickup", source: "whatsapp", needsConfirm: true, customerId: c.id, customerName: c.name, address: where, date: day, slot: input.slot, drop: true, pkgBuy, ...(onRoute ? { route: true } : {}), notes: [onRoute ? "🛣️ على خط التوصيل" : "", `🛒 باقة «${def.name}» ${pieces} قطعة — ${bd(price)} — ${pkgBuy.pay === "benefitpay" ? "BenefitPay" : "يدفع عند الاستلام"}`, g ? `🎁 كود ${g.code}: +${g.bonus} قطعة` : "", input.notes || ""].filter(Boolean).join(" · "), status: "new", items: [], extras: [], createdAt: now, suspendedAt: now, createdBy: "WhatsApp" };
       await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
     } else ctx.note = `${summary}\n📥 العميل عنده موعد استلام مفتوح من قبل (${open.date || "بأقرب وقت"} ${SLOTS[open.slot] || ""}) — لم يُضف حجز ثانٍ`;
     return { ok: true, status: open ? "PACKAGE REQUEST SENT — the customer already had an open pickup; staff were told (no second pickup booked)" : "PACKAGE + PICKUP REQUEST SENT — staff confirm the pickup time and activate the package after payment (not active yet)", package: def.name, pieces, price: bd(price), ...(g ? { gift: `+${g.bonus} قطعة (${g.code})` } : {}), pickup: `${day} ${SLOTS[input.slot] || input.slot}`,

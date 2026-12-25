@@ -847,6 +847,65 @@
   }
   // 🛣️ package customers: once their free trips are used, a trip that is on our delivery route is still free (staff tick it on the order)
   const ROUTE_AR = "🛣️ وحتى لو خلصت مشاويرك المجانية، إذا كنت على خط توصيلنا نوصل لك مجاناً بدون أي رسوم", ROUTE_EN = "🛣️ Even after your free trips are used, if you're on our delivery route we deliver FREE — no charge";
+  // 🗓 weekly delivery route: nearby areas share a day (index = weekday, 0 = Sunday), the home area (Riffa) every day
+  const ROUTE_DEFAULT = {
+    daily: "الرفاع، الرفاع الشرقي، الرفاع الغربي، البحير، الحجيات، عوالي، الرفاع فيوز، بوكوارة",
+    days: [
+      "مدينة عيسى، سند، جرداب، توبلي، الكورة، جد علي، النويدرات، المعامير، العكر، سترة، عسكر، جو",
+      "المنامة، العدلية، الجفير، أم الحصم، القضيبية، الحورة، الماحوز، الغفول، السلمانية، الزنج، السيف، السنابس",
+      "مدينة حمد، عالي، سلماباد، بوري، مدينة زايد، الزلاق، دار كليب، صدد، شهركان، الهملة، دمستان، كرزكان",
+      "المحرق، عراد، الحد، قلالي، البسيتين، سماهيج، الدير، أمواج، ديار المحرق",
+      "سار، الجنبية، البديع، الجسرة، جنوسان، باربار، الدراز، المرخ، الشاخورة، القرية، بوقوة، الحجر، مقابة، السهلة، كرانة، جد حفص، الديه، أبوصيبع",
+      "",
+      "مدينة عيسى، سند، توبلي، جد علي، مدينة حمد، عالي، سلماباد، المنامة، الجفير، العدلية",
+    ],
+    slot: "evening",
+  };
+  const routeList = (t) => String(t || "").split(/[،,\n؛;]+/).map((x) => x.trim()).filter(Boolean);
+  const normArea = (t) => " " + String(t || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/(^|\s)ال/g, "$1").replace(/[^\u0600-\u06FFa-z0-9]+/g, " ").replace(/\s+/g, " ").trim() + " ";
+  function routeCfg() {
+    const r = settings.deliveryRoutes;
+    if (!r || !Array.isArray(r.days)) return { ...ROUTE_DEFAULT, set: false };
+    return { daily: String(r.daily || ""), days: [0, 1, 2, 3, 4, 5, 6].map((i) => String(r.days[i] || "")), slot: r.slot || "evening", set: true };
+  }
+  // weekdays on which our route passes this address (empty = not on the route / area not recognised)
+  function routeDaysFor(addr) {
+    const a = normArea(addr), rc = routeCfg();
+    if (a.trim() === "") return [];
+    const hit = (list) => routeList(list).some((n) => { const k = normArea(n); return k.trim() && a.includes(k); });
+    if (hit(rc.daily)) return [0, 1, 2, 3, 4, 5, 6];
+    return [0, 1, 2, 3, 4, 5, 6].filter((i) => hit(rc.days[i]));
+  }
+  function openRouteEditor() {
+    if (!can("admin_settings")) { denied(); return; }
+    const rc = routeCfg(), E = lang !== "ar", order = [6, 0, 1, 2, 3, 4, 5];
+    openQuickForm({
+      title: E ? "🗓 Weekly delivery route" : "🗓 جدول خط التوصيل الأسبوعي",
+      sub: E ? "Nearby areas share a day. Separate areas with a comma. Package customers on the route deliver free; the WhatsApp assistant offers each customer their area's day." : "المناطق القريبة من بعض في نفس اليوم. افصل بين المناطق بفاصلة (،). عميل الباقة على الخط توصيله مجاني، والمساعد في الواتساب يعرض على كل عميل يوم منطقته.",
+      fields: [
+        { id: "daily", label: E ? "Every day (near the shop)" : "كل يوم (قريب من المحل)", type: "textarea", value: rc.daily },
+        ...order.map((i) => ({ id: `d${i}`, label: weekdayName(i), type: "textarea", value: rc.days[i] })),
+        { id: "slot", label: E ? "Route time" : "وقت الخط", type: "select", value: rc.slot, options: DLV_SLOTS.map((x) => ({ value: x.v, label: E ? x.en : x.ar })) },
+        { id: "reset", label: E ? "Restore the suggested schedule" : "استرجاع الجدول المقترح", type: "select", value: "no", options: [{ value: "no", label: E ? "No — keep what I typed" : "لا — احفظ اللي كتبته" }, { value: "yes", label: E ? "Yes — suggested schedule" : "نعم — الجدول المقترح" }] },
+      ],
+      submitLabel: E ? "Save the schedule" : "حفظ الجدول",
+      onSubmit: (v) => {
+        const clean = (t) => routeList(t).join("، ");
+        const nr = v.reset === "yes" ? { daily: ROUTE_DEFAULT.daily, days: ROUTE_DEFAULT.days.slice(), slot: ROUTE_DEFAULT.slot } : { daily: clean(v.daily), days: [0, 1, 2, 3, 4, 5, 6].map((i) => clean(v[`d${i}`])), slot: v.slot || "evening" };
+        settings.deliveryRoutes = nr;
+        logActivity(`🗓 تعديل جدول خط التوصيل: ${[0, 1, 2, 3, 4, 5, 6].map((i) => `${WEEKDAYS.ar[i]} ${routeList(nr.days[i]).length}`).join(" · ")} · يومياً ${routeList(nr.daily).length}`);
+        persistAll();
+        toast(E ? "Delivery route saved" : "تم حفظ جدول التوصيل");
+        if (typeof renderDeliveryPage === "function" && document.getElementById("dlvRouteEdit")) renderDeliveryPage();
+        if (document.getElementById("routeSummarySetting")) renderRouteSummary();
+      },
+    });
+  }
+  function renderRouteSummary() {
+    const el = document.getElementById("routeSummarySetting"); if (!el) return;
+    const rc = routeCfg(), E = lang !== "ar";
+    el.innerHTML = [6, 0, 1, 2, 3, 4, 5].map((i) => `<div><b>${weekdayName(i)}</b>: ${routeList(rc.days[i]).length ? `<span data-no-tr>${routeList(rc.days[i]).map(esc).join("، ")}</span>` : (E ? "— no route" : "— لا يوجد خط")}</div>`).join("") + (routeList(rc.daily).length ? `<div><b>${E ? "Every day" : "كل يوم"}</b>: <span data-no-tr>${routeList(rc.daily).map(esc).join("، ")}</span></div>` : "") + (rc.set ? "" : `<div class="inv-muted">${E ? "Suggested schedule (not saved yet — open it and save to adopt it)" : "جدول مقترح (ما انحفظ بعد — افتحه واحفظه لاعتماده)"}</div>`);
+  }
   // سطور الإضافات بالسعر الحالي: «لكل قطعة» = الكمية بعدد قطع الطلب، وإلا مرة واحدة للطلب
   function extrasLines(ids, pieces) {
     return ids.map((id) => {
@@ -7140,6 +7199,8 @@
     { id: "transfer", ar: "تحويل بين حساباتي", en: "Transfer between my accounts" },
     { id: "refund", ar: "إرجاع مبلغ لعميل", en: "Refund to a customer" },
     { id: "ignore", ar: "ليست من المغسلة (تجاهل)", en: "Not the laundry's (ignore)" },
+    { id: "owner_in", ar: "💼 إيداع من المالك (تمويل — ليس دخل)", en: "💼 Owner's deposit (funding — not income)", dir: "in" },
+    { id: "transfer_in", ar: "🔁 تحويل وارد من حساباتي", en: "🔁 Transfer in from my accounts", dir: "in" },
   ];
   const bankAccountsAll = () => [...new Set(bankTx.map((x) => x.account).filter(Boolean))].sort();
   function bankBizAccounts(matchedAccts) {
@@ -7155,7 +7216,7 @@
     }
     const wideFrom = FIN.addDays(fromInput, -7), wideTo = FIN.addDays(toInput, 7);
     const pays = bankSidePays(wideFrom, wideTo, ["benefitpay", "bank_transfer"]);
-    const allIn = bankTx.filter((x) => x.dir === "in" && FIN.inRange(x.at, wideFrom, wideTo) && !(x.mark && x.mark.type === "ignore"));
+    const allIn = bankTx.filter((x) => x.dir === "in" && FIN.inRange(x.at, wideFrom, wideTo) && !x.mark);
     const res = FIN.bankMatch(allIn, pays);
     const matchedAccts = new Set(res.matches.map((m) => m.bank.account));
     const biz = bankBizAccounts(matchedAccts);
@@ -7167,7 +7228,8 @@
     const matches = res.matches.filter((m) => inBiz(m.bank) && inRange(m.bank));
     const unB = res.unmatchedBank.filter((x) => inBiz(x) && inRange(x));
     const unP = res.unmatchedPays.filter((p) => inRange(p));
-    const ignored = txs.filter((x) => x.dir === "in" && x.mark && x.mark.type === "ignore");
+    const ignored = txs.filter((x) => x.dir === "in" && x.mark);
+    const ownerIn = ignored.filter((x) => x.mark.type === "owner_in");
     const unclassified = outs.filter((x) => !x.mark);
     const lastBy = {};
     bankTx.forEach((x) => { if (x.balanceAfter !== null && x.balanceAfter !== undefined && (!lastBy[x.account] || String(x.at) > String(lastBy[x.account].at))) lastBy[x.account] = x; });
@@ -7176,7 +7238,7 @@
     const candFor = (b) => res.unmatchedPays.filter((p) => Math.abs(new Date(p.at) - new Date(b.at)) <= 3 * 86400e3).sort((x, y) => Math.abs(x.amount - b.amount) - Math.abs(y.amount - b.amount) || Math.abs(new Date(x.at) - new Date(b.at)) - Math.abs(new Date(y.at) - new Date(b.at))).slice(0, 8);
     const howLbl = { manual: L("ربط يدوي", "manual"), ref: L("رقم العملية", "reference"), amount: L("المبلغ والوقت", "amount & time"), combo: L("تحويل عن أكثر من دفعة", "one transfer, several payments"), late: L("نفس المبلغ لاحقاً", "same amount, later") };
     const catOpts = FIN.EXPENSE_CATEGORIES.map((c) => `<option value="exp:${c.id}">🧾 ${esc(en ? c.en : c.ar)}</option>`).join("");
-    const markOpts = BANK_MARKS.filter((m) => m.id !== "ignore").map((m) => `<option value="mark:${m.id}">${esc(en ? m.en : m.ar)}</option>`).join("");
+    const markOpts = BANK_MARKS.filter((m) => m.id !== "ignore" && m.dir !== "in").map((m) => `<option value="mark:${m.id}">${esc(en ? m.en : m.ar)}</option>`).join("");
     const markLabel = (x) => {
       if (!x.mark) return "";
       if (x.mark.type === "expense") { const c = FIN.EXPENSE_CATEGORIES.find((k) => k.id === x.mark.catId); return `🧾 ${esc(c ? (en ? c.en : c.ar) : x.mark.catId)}`; }
@@ -7189,7 +7251,7 @@
         <p>${L("من إيميلات بنك السلام. حسابات المغسلة:", "From Al Salam Bank e-mails. Laundry accounts:")} ${biz.auto ? `<span class="inv-muted">(${L("محددة تلقائياً من الحسابات التي تستقبل دفعات الطلبات", "picked automatically: accounts that receive order payments")})</span>` : ""}</p>
         <div>${bankAccountsAll().map(acctChip).join("")}</div></div></div>
         <div class="metrics-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
-          ${metric(L("داخل الحساب", "Money in"), money(sum(ins)), "var(--success)", `${ins.length} ${L("تحويل", "transfers")}`)}
+          ${metric(L("داخل الحساب", "Money in"), money(sum(ins)), "var(--success)", `${ins.length} ${L("تحويل", "transfers")}${ownerIn.length ? ` · ${L("منها إيداعات المالك", "incl. owner deposits")} ${money(sum(ownerIn))}` : ""}`)}
           ${metric(L("طالع من الحساب", "Money out"), money(sum(outs)), "var(--danger)", `${outs.length} ${L("عملية", "movements")}`)}
           ${metric(L("مطابق مع النظام", "Matched"), `${matches.length} / ${ins.length - ignored.length}`, "", money(sum(matches.map((m) => m.bank))))}
           ${metric(L("وصل ومو مسجّل", "In bank, not in system"), money(sum(unB)), unB.length ? "var(--danger)" : "", `${unB.length} ${L("تحويل", "transfers")}`)}
@@ -7198,7 +7260,7 @@
         </div></div>
       <div class="panel"><div class="panel-header"><div><h3>⚠️ ${L("وصل البنك وما له تسجيل في النظام", "Arrived in the bank with no record in the system")} (${unB.length})</h3><p>${L("اربطه بالدفعة الصحيحة، أو علّمه «ليس من المغسلة».", "Link it to the right payment, or mark it «not the laundry's».")}</p></div></div>
         ${unB.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("الحساب", "Account")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("رقم العملية", "Reference")}</th><th>${L("ربط بـ", "Link to")}</th></tr></thead><tbody>
-        ${unB.map((b) => `<tr><td>${fmtDT(b.at)}</td><td dir="ltr">…${esc(b.account)}</td><td><b>${money(b.amount)}</b></td><td dir="ltr">${esc(b.ref || "—")}</td><td><select class="inv-search" style="margin:0;min-width:220px" data-bank-link="${esc(b.id)}"><option value="">${L("— اختر —", "— choose —")}</option>${candFor(b).map((p) => `<option value="${esc(p.key)}">${money(p.amount)} · ${esc(p.who)} · ${esc(p.what)} · ${fmtDT(p.at)}</option>`).join("")}<option value="ignore">🚫 ${L("ليس من المغسلة (تجاهل)", "Not the laundry's (ignore)")}</option></select></td></tr>`).join("")}
+        ${unB.map((b) => `<tr><td>${fmtDT(b.at)}</td><td dir="ltr">…${esc(b.account)}</td><td><b>${money(b.amount)}</b></td><td dir="ltr">${esc(b.ref || "—")}</td><td><select class="inv-search" style="margin:0;min-width:220px" data-bank-link="${esc(b.id)}"><option value="">${L("— اختر —", "— choose —")}</option>${candFor(b).map((p) => `<option value="${esc(p.key)}">${money(p.amount)} · ${esc(p.who)} · ${esc(p.what)} · ${fmtDT(p.at)}</option>`).join("")}${BANK_MARKS.filter((m) => m.dir === "in").map((m) => `<option value="mark:${m.id}">${esc(en ? m.en : m.ar)}</option>`).join("")}<option value="ignore">🚫 ${L("ليس من المغسلة (تجاهل)", "Not the laundry's (ignore)")}</option></select></td></tr>`).join("")}
         </tbody></table></div>` : `<p class="inv-muted">✓ ${L("كل التحويلات مسجلة", "Every transfer is recorded")}</p>`}</div>
       <div class="panel"><div class="panel-header"><div><h3>⚠️ ${L("مسجّل BenefitPay / تحويل في النظام وما وصل البنك", "Recorded as BenefitPay / transfer but not in the bank")} (${unP.length})</h3><p>${L("تأكد: هل انحط بالغلط بدل كاش؟ أو تحوّل لحساب ثاني؟", "Check: recorded instead of cash by mistake? Paid into another account?")}</p></div></div>
         ${unP.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("العميل", "Customer")}</th><th>${L("عن", "For")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("رقم العملية", "Reference")}</th></tr></thead><tbody>
@@ -7208,6 +7270,10 @@
         ${outs.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("الحساب", "Account")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("التصنيف", "Classification")}</th></tr></thead><tbody>
         ${outs.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map((x) => `<tr><td>${fmtDT(x.at)}</td><td dir="ltr">…${esc(x.account)}</td><td><b>${money(x.amount)}</b></td><td>${x.mark ? `${markLabel(x)} <button type="button" class="link-btn" data-bank-unmark="${esc(x.id)}">✎</button>` : `<select class="inv-search" style="margin:0;min-width:220px" data-bank-mark="${esc(x.id)}"><option value="">${L("— صنّف —", "— classify —")}</option><optgroup label="${L("مصروف", "Expense")}">${catOpts}</optgroup>${markOpts}</select>`}</td></tr>`).join("")}
         </tbody></table></div>` : `<p class="inv-muted">${L("لا يوجد", "None")}</p>`}</div>
+      ${ignored.length ? `<details class="panel"><summary style="cursor:pointer"><b>💼 ${L("وارد غير تشغيلي (إيداعات المالك، تحويلات، تجاهل)", "Non-operating money in (owner deposits, transfers, ignored)")} (${ignored.length}) — ${money(sum(ignored))}</b></summary>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("الحساب", "Account")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("التصنيف", "Classification")}</th></tr></thead><tbody>
+        ${ignored.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map((x) => `<tr><td>${fmtDT(x.at)}</td><td dir="ltr">…${esc(x.account)}</td><td><b>${money(x.amount)}</b></td><td>${markLabel(x)} <button type="button" class="link-btn" data-bank-unmark="${esc(x.id)}">✎</button></td></tr>`).join("")}
+        </tbody></table></div></details>` : ""}
       <details class="panel"><summary style="cursor:pointer"><b>✅ ${L("المطابق", "Matched")} (${matches.length})</b></summary>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>${L("الوقت", "Time")}</th><th>${L("المبلغ", "Amount")}</th><th>${L("في النظام", "In the system")}</th><th>${L("طريقة المطابقة", "Matched by")}</th></tr></thead><tbody>
         ${matches.slice().sort((a, b) => String(b.bank.at).localeCompare(String(a.bank.at))).map((m) => `<tr><td>${fmtDT(m.bank.at)}</td><td>${money(m.bank.amount)}</td><td>${m.pays.map((p) => `${esc(p.who)} · ${esc(p.what)} · ${money(p.amount)}`).join("<br>")}</td><td>${howLbl[m.how] || m.how}${m.how === "manual" ? ` <button type="button" class="link-btn" data-bank-unlink="${esc(m.bank.id)}">✖</button>` : ""}</td></tr>`).join("")}
@@ -7224,7 +7290,8 @@
     content.querySelectorAll("[data-bank-link]").forEach((el) => el.addEventListener("change", () => {
       const x = tx(el.dataset.bankLink), v = el.value;
       if (!x || !v) return;
-      if (v === "ignore") { x.mark = { type: "ignore", by: me ? me.name : "", at: new Date().toISOString() }; logActivity(`🏦 تحويل ${money(x.amount)} (…${x.account}) — ليس من المغسلة`, x.amount); }
+      if (v.startsWith("mark:")) { const m = BANK_MARKS.find((k) => k.id === v.slice(5)); if (!m) return; x.mark = { type: m.id, by: me ? me.name : "", at: new Date().toISOString() }; logActivity(`🏦 تحويل وارد ${money(x.amount)} (…${x.account}): ${m.ar}`, x.amount); }
+      else if (v === "ignore") { x.mark = { type: "ignore", by: me ? me.name : "", at: new Date().toISOString() }; logActivity(`🏦 تحويل ${money(x.amount)} (…${x.account}) — ليس من المغسلة`, x.amount); }
       else { const p = pays.find((k) => k.key === v); x.link = { keys: [v], by: me ? me.name : "", at: new Date().toISOString() }; logActivity(`🏦 ربط تحويل ${money(x.amount)} بـ ${p ? `${p.what} — ${p.who} (${money(p.amount)})` : v}`, x.amount); }
       saveTx();
     }));
@@ -7432,6 +7499,8 @@
       if (st) { const s = welcomeStats(); st.textContent = w.on ? DL(`✅ أُرسلت لـ ${s.sent} عميل جديد${s.waiting ? ` · ⏳ ${s.waiting} بانتظار (قالب ${w.template} لازم يكون Active)` : ""}`, `✅ Sent to ${s.sent} new customers${s.waiting ? ` · ⏳ ${s.waiting} waiting (template ${w.template} must be Active)` : ""}`) : ""; } }
     { const d = dlvCfg(); const set = (id, v) => { const el = document.getElementById(id); if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
       set("dlvOnSetting", d.on); set("dlvFeeSetting", d.fee.toFixed(3)); set("dlvPkgFreeSetting", d.pkgFree); set("dlvPkgFeeSetting", d.pkgFee.toFixed(3)); set("dlvFreeOverSetting", d.freeOver.toFixed(3)); set("dlvPkgRouteSetting", d.pkgRoute); }
+    renderRouteSummary();
+    { const rb = document.getElementById("routeEditBtn"); if (rb && !rb.dataset.bound) { rb.dataset.bound = "1"; rb.addEventListener("click", openRouteEditor); } }
 
     const body = document.getElementById("pricesBody");
     body.innerHTML = allGarments().map((g) => {
@@ -8354,9 +8423,9 @@
     box.querySelector("#dlvPickup").addEventListener("change", on);
     box.querySelector("#dlvUnlink")?.addEventListener("click", () => { Object.assign(d, { reqId: null, noLink: draftCustomerId, pickup: false }); renderPosDelivery(); updateSummary(); });
     box.querySelector("#dlvDrop").addEventListener("change", on);
-    box.querySelector("#dlvRoute").addEventListener("change", (e) => { d.route = e.target.checked; updateSummary(); });
-    box.querySelector("#dlvAddress").addEventListener("input", (e) => { d.address = e.target.value.trim(); });
-    box.querySelector("#dlvDate").addEventListener("change", (e) => { d.date = e.target.value; });
+    box.querySelector("#dlvRoute").addEventListener("change", (e) => { d.route = e.target.checked; d.routeTouched = true; updateSummary(); });
+    box.querySelector("#dlvAddress").addEventListener("input", (e) => { d.address = e.target.value.trim(); updateDeliveryQuote(); });
+    box.querySelector("#dlvDate").addEventListener("change", (e) => { d.date = e.target.value; updateDeliveryQuote(); });
     box.querySelector("#dlvSlot").addEventListener("change", (e) => { d.slot = e.target.value; });
     updateDeliveryQuote();
   }
@@ -8364,6 +8433,10 @@
     const el = document.getElementById("dlvQuote"); if (!el) return;
     const cfg = dlvCfg(), E = lang !== "ar";
     if (!draftCustomerId) { el.innerHTML = `<span class="section-note">${E ? "Pick the customer to see the delivery fee" : "اختر العميل لمعرفة رسوم التوصيل"}</span>`; return; }
+    // 🗓 the address is on our weekly route: show its days, and tick «on our route» by itself when the chosen day is one of them
+    const rDays = routeDaysFor(draftDelivery.address), rWd = draftDelivery.date ? new Date(draftDelivery.date + "T12:00:00").getDay() : -1;
+    if (!draftDelivery.routeTouched && rDays.length && rDays.length < 7 && rDays.includes(rWd) && !draftDelivery.route) { draftDelivery.route = true; const cb = document.getElementById("dlvRoute"); if (cb) cb.checked = true; }
+    const rHint = rDays.length ? `<div class="pos-dlv-info">🗓 ${rDays.length === 7 ? (E ? "On our route every day" : "على خط توصيلنا كل يوم") : `${E ? "On our route" : "على خط توصيلنا"}: <b>${rDays.map(weekdayName).join(E ? ", " : "، ")}</b>`}${rWd >= 0 && rDays.length < 7 && !rDays.includes(rWd) ? ` · ${E ? "the chosen day is not a route day" : "اليوم المختار مو من أيام الخط"}` : ""}</div>` : "";
     const b = draftBase(), q = deliveryQuote(draftCustomerId, draftDelivery, round3(b.itemsTotal + extrasTotalOf(b.extras.filter((l) => !String(l.id).startsWith("dlv_")))));
     const head = q.hasPkg
       ? (E ? `🎟 Package customer — ${tripPeriodWord(q.st).toLowerCase()}: <b>${q.used}</b> of <b>${q.quota}</b>${q.used >= q.quota ? ` · then ${money(cfg.pkgFee)} per trip${cfg.pkgRoute ? " (free if on our route 🛣️)" : ""}` : ""}` : `🎟 عميل باقة — ${tripPeriodWord(q.st)}: <b>${q.used}</b> من <b>${q.quota}</b>${q.used >= q.quota ? ` · بعدها ${money(cfg.pkgFee)} للمشوار${cfg.pkgRoute ? " (مجاني إذا على خط التوصيل 🛣️)" : ""}` : ""}`)
@@ -8373,7 +8446,7 @@
     const rw = document.getElementById("dlvRouteWrap");
     if (rw) rw.style.display = q.hasPkg && cfg.pkgRoute && (draftDelivery.pickup || draftDelivery.drop) && q.lines.some((l) => l.free === "route" || !l.free) ? "" : "none";
     const lines = q.lines.map((l) => `<div class="pos-dlv-line"><span>${esc(extraName(l.id))}</span><b class="${l.free ? "free" : ""}">${l.free ? freeTxt(l.free) : money(l.total)}</b></div>`).join("");
-    el.innerHTML = `<div class="pos-dlv-info">${head}</div>${lines}`;
+    el.innerHTML = `<div class="pos-dlv-info">${head}</div>${rHint}${lines}`;
   }
 
   // نصوص صفحة التوصيل بلغة الواجهة (العربية، وغيرها بالإنجليزية)
@@ -8710,6 +8783,11 @@
         ${kpi("🛵", DL("في الطريق الآن", "On the way now"), onwayN)}
         ${kpi("📅", DL("وُصّلت هذا الشهر", "Delivered this month"), deliveredMonth, "var(--success)", `${DL("إيراد", "Income")} ${money(legs.reduce((a, l) => a + (Number(l.total) || 0), 0))} · ${legs.filter((l) => l.free).length} ${DL("مشوار مجاني", "free trips")}`)}
       </div>
+      ${(() => { const rc = routeCfg(), wd = todayWeekday(), tm = (wd + 1) % 7, cut = (t) => { const l = routeList(t); return l.length ? `<span data-no-tr>${l.map(esc).join("، ")}</span>` : DL("— لا يوجد خط", "— no route"); };
+        const onToday = toDeliver.filter((o) => routeDaysFor(o.delivery.address).includes(wd)).length;
+        return `<div class="panel dlv-today-route"><div class="dlv-col-head"><h3>🗓 ${DL(`خط التوصيل اليوم — ${weekdayName(wd)}`, `Today's delivery route — ${weekdayName(wd)}`)}${onToday ? ` <span class="nav-count">${onToday}</span>` : ""}</h3>
+          <p>${cut(rc.days[wd])}${routeList(rc.daily).length ? ` · ${DL("وكل يوم", "and every day")}: ${cut(rc.daily)}` : ""}</p>
+          <p class="inv-muted">${DL(`بكرة (${weekdayName(tm)})`, `Tomorrow (${weekdayName(tm)})`)}: ${cut(rc.days[tm])}${onToday ? ` · ${DL(`${onToday} طلب جاهز على خط اليوم`, `${onToday} ready order(s) on today's route`)}` : ""} · <a href="#" class="link-btn" id="dlvRouteEdit">✎ ${DL("تعديل الجدول", "Edit the schedule")}</a></p></div></div>`; })()}
       ${byArea.length || workArea.length ? `<div class="panel dlv-areas"><div class="dlv-col-head"><h3>📍 ${DL("جاهز للتوصيل حسب المنطقة", "Ready to deliver by area")}${toDeliver.length ? ` <span class="nav-count">${toDeliver.length}</span>` : ""}</h3>
           <p>${byArea.length ? DL(`رتّب مشوار واحد لكل منطقة — ${byArea.map((g) => `${g.orders.length} في ${g.area}`).join(" · ")}`, `Plan one trip per area — ${byArea.map((g) => `${g.orders.length} in ${g.area}`).join(" · ")}`) : DL("لا طلبات جاهزة للتوصيل الحين", "No orders ready to deliver now")}</p></div>
         ${byArea.length ? `<div class="dlv-area-chips"><button type="button" class="dlv-area-chip ${dlvArea ? "" : "on"}" data-dlv-area="">${DL("الكل", "All")} · ${toDeliver.length}</button>${byArea.map((g) => `<button type="button" class="dlv-area-chip ${dlvArea === g.area ? "on" : ""}" data-dlv-area="${esc(g.area)}"><b>📍 ${esc(g.area)}</b> · ${g.orders.length} ${DL(g.orders.length === 1 ? "طلب" : "طلبات", g.orders.length === 1 ? "order" : "orders")} · 👕 ${g.pcs}${g.collect > 0 ? ` · 💰 ${money(g.collect)}` : ""}</button>`).join("")}${dlvArea ? (() => { const r = routeUrl(shownDeliver.map((o) => o.delivery.address)); return r ? `<a class="primary-btn" target="_blank" rel="noopener" href="${esc(r)}">🗺 ${DL(`مسار ${dlvArea}`, `${dlvArea} route`)}</a>` : ""; })() : ""}</div>` : ""}
@@ -8744,6 +8822,7 @@
       return sent;
     };
     root.querySelector("#newPickupBtn").onclick = () => openPickupForm(null);
+    root.querySelector("#dlvRouteEdit")?.addEventListener("click", (e) => { e.preventDefault(); openRouteEditor(); });
     root.querySelector("#dlvMine").onchange = (e) => { try { localStorage.setItem("l997_dlv_mine", e.target.checked ? "1" : "0"); } catch (x) { /* ignore */ } renderDeliveryPage(); };
     root.querySelector("#dlvPrintBtn")?.addEventListener("click", () => printTripSheet(stops));
     q("[data-jump]").forEach((b) => (b.onclick = () => { const el = root.querySelector(`[data-card="${b.dataset.jump}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200); } }));

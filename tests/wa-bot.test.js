@@ -818,3 +818,25 @@ test("🎁 customer points at the Instagram gift offer without the code: activat
   await handle(hook(inbound("97339990002", "ابي باقة الخمسين")), ENV, { fetch: w.f, ai });
   assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 3);
 });
+
+test("🗓 delivery route: the assistant gets the weekly schedule; a booking on the area's route day is marked «on our route»", async () => {
+  const handle = await load(), w = world();
+  const nextWd = (wd) => { const d = new Date(Date.now() + 3 * 3600e3); d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== wd) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+  const sun = nextWd(0);
+  const ai = fakeAI([
+    (p) => { assert.match(p.system[1].text, /جدول خط التوصيل/); assert.match(p.system[1].text, /- الأحد: مدينة عيسى، سند/); assert.match(p.system[1].text, /كل يوم: الرفاع/);
+      return tool("request_pickup", { customer_name: "", area: "مدينه عيسى", address: "مجمع 808", day: sun, slot: "evening", deliver_back: true, urgent: false, notes: "" }); },
+    () => text("وصل طلبك")]);
+  await handle(hook(inbound("97333111111", "ابي استلام")), ENV, { fetch: w.f, ai });
+  const req = w.recs.find((r) => r.collection === "suspended_orders");
+  assert.equal(req.data.route, true); assert.match(req.data.notes, /على خط التوصيل/);
+  // the owner's own schedule wins; a day off the route is not marked
+  w.settings.deliveryRoutes = { daily: "", days: ["", "مدينة عيسى", "", "", "", "", ""], slot: "morning" };
+  const ai2 = fakeAI([
+    (p) => { assert.match(p.system[1].text, /- الإثنين: مدينة عيسى/); assert.doesNotMatch(p.system[1].text, /كل يوم:/);
+      return tool("request_pickup", { customer_name: "Sara", area: "مدينة عيسى", address: "", day: sun, slot: "evening", deliver_back: false, urgent: false, notes: "" }); },
+    () => text("تم")]);
+  await handle(hook(inbound("97333444444", "ابي استلام")), ENV, { fetch: w.f, ai: ai2 });
+  const req2 = w.recs.filter((r) => r.collection === "suspended_orders").find((r) => r.data.customerName === "Sara");
+  assert.ok(req2 && !req2.data.route);
+});

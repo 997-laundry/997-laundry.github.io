@@ -92,6 +92,13 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   // owner chooses the laundry accounts by hand
   await page.check('[data-bank-acct="88330101"]'); await wait(300);
   check("account choice saved in settings", JSON.stringify(((await ls("l997_settings")).bankFeed || {}).accounts) === JSON.stringify(["55220000", "88330101"]));
+  // the owner's own deposit (funding, not income) leaves the "arrived with no record" list
+  await page.selectOption('[data-bank-link="als_5"]', "mark:owner_in"); await wait(300);
+  t = (await txt()).replace(/\s+/g, " ");
+  check("owner deposit marked", (await ls("l997_bank_tx")).find((x) => x.id === "als_5").mark.type === "owner_in");
+  check("owner deposit shown apart, not as a missing payment", /وصل البنك وما له تسجيل في النظام \(0\)/.test(t) && /منها إيداعات المالك 100\.000/.test(t) && /إيداع من المالك/.test(t), t.slice(0, 600));
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true))); await page.click('[data-bank-unmark="als_5"]'); await wait(300);
+  check("owner deposit can be undone", !(await ls("l997_bank_tx")).find((x) => x.id === "als_5").mark);
   check("no page errors", errors.length === 0, errors.join(" | "));
   await browser.close();
   console.log(failures ? `\n${failures} FAILED` : "\nALL BANK CHECKS PASSED");

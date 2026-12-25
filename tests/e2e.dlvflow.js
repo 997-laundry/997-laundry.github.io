@@ -144,6 +144,18 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   check("«sell the package now» opens the sale with the package and BenefitPay chosen", await page.isVisible("#qf_defId") && (await page.inputValue("#qf_defId")) === "p50" && (await page.inputValue("#qf_method")) === "benefitpay");
   await closeAll();
 
+  /* 5b) 🗓 weekly delivery route */
+  await nav("delivery"); await wait(200);
+  check("🗓 today's route panel shows the day's areas", /خط التوصيل اليوم/.test(await page.textContent(".dlv-today-route")) && /كل يوم: الرفاع/.test(await page.textContent(".dlv-today-route")));
+  await page.click("#dlvRouteEdit"); await wait(300);
+  if (await page.isVisible("#ovPw")) { await page.fill("#ovPw", PW); await page.click("#ovOk"); await wait(300); }
+  check("route editor opens with the suggested schedule", await page.isVisible("#qf_d0") && /مدينة عيسى/.test(await page.inputValue("#qf_d0")));
+  await page.fill("#qf_d0", "مدينة عيسى، سند، الحد"); await page.click("#quickFormSubmitBtn"); await wait(300);
+  const rt = (await ls("l997_settings")).deliveryRoutes;
+  check("schedule saved in settings", rt && rt.days[0] === "مدينة عيسى، سند، الحد" && /الرفاع/.test(rt.daily), JSON.stringify(rt));
+  check("…and the change is in the activity log", (await page.evaluate(() => localStorage.getItem("l997_activity") || "")).includes("جدول خط التوصيل"));
+  await closeAll();
+
   /* 6) phone */
   await page.setViewportSize({ width: 390, height: 844 }); await wait(200);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
