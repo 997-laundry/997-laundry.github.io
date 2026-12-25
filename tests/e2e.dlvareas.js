@@ -68,6 +68,25 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   let o4 = (await ls("l997_orders")).find((o) => o.id === "o4");
   check("progress saved 5/12", o4.progress && o4.progress.done === 5 && o4.progress.total === 12, JSON.stringify(o4.progress));
   check("dialog shows 5 / 12", /5 \/ 12/.test(await page.textContent("#orderDialog")));
+  /* 3b) 📦 part of the order is ready → a batch to deliver now (the rest follows) */
+  await page.click("#orderProgressBtn"); await page.fill("#qf_done", "5"); await page.selectOption("#qf_batch", "yes"); await page.click("#quickFormSubmitBtn"); await wait(300);
+  o4 = (await ls("l997_orders")).find((o) => o.id === "o4");
+  check("batch saved: 5 pieces ready to deliver", o4.partReady && o4.partReady.pcs === 5 && o4.status === "received", JSON.stringify(o4.partReady));
+  check("order dialog shows the ready batch", /دفعة جاهزة للتوصيل/.test(await page.textContent("#orderDialog")));
+  await page.evaluate(() => document.getElementById("orderDialog").close()); await nav("delivery"); await wait(300);
+  const bt = (await page.textContent(".dlv-batches").catch(() => "")).replace(/\s+/g, " ");
+  check("delivery page lists the batch with pieces and address", /5 قطعة جاهزة/.test(bt) && /من 12/.test(bt) && /الرفاع|Riffa/i.test(bt), bt);
+  check("delivery menu count includes the batch", /\d/.test(await page.textContent('.nav-item[data-page="delivery"] .nav-count')));
+  await page.click('[data-part-done="o4"]'); await wait(200); await page.click("#quickFormSubmitBtn"); await wait(300);
+  o4 = (await ls("l997_orders")).find((o) => o.id === "o4");
+  check("batch delivered → recorded, order still in progress", !o4.partReady && o4.partDrops && o4.partDrops[0].pcs === 5 && o4.status === "received", JSON.stringify(o4.partDrops));
+  check("batch panel gone after delivery", !(await page.$(".dlv-batches")));
+  await page.evaluate(() => { document.querySelector(".dlv-working").open = true; document.querySelector('[data-dlv-view="o4"]').click(); }); await wait(300);
+  check("order dialog shows «توصّل على دفعات 5 / 12»", /توصّل على دفعات[^]*5 \/ 12/.test(await page.textContent("#orderDialog")));
+  await page.click("#orderProgressBtn"); await page.fill("#qf_done", "3"); await page.click("#quickFormSubmitBtn"); await wait(200);
+  o4 = (await ls("l997_orders")).find((o) => o.id === "o4");
+  check("pieces done can't go below what was already delivered", o4.progress.done === 5);
+  await page.click("#quickFormCancelBtn").catch(() => {}); await wait(150);
   await page.click("#orderProgressBtn"); await page.fill("#qf_done", "13"); await page.click("#quickFormSubmitBtn"); await wait(200);
   o4 = (await ls("l997_orders")).find((o) => o.id === "o4");
   check("more than the order's pieces is refused", o4.progress.done === 5);
