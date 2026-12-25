@@ -104,6 +104,19 @@ function offerLines(settings) {
   return [...live.map((o) => line(o, o.to === day ? `ساري — اليوم آخر يوم للعرض (${arDay(o.to)})! شجّع العميل يلحق عليه اليوم` : `ساري الحين${o.to ? ` لين ${arDay(o.to)} (آخر يوم)` : ""}`)), ...soon.map((o) => line(o, `يبدأ ${arDay(o.from)}${o.to ? ` وينتهي ${arDay(o.to)}` : ""} — لم يبدأ بعد`))];
 }
 
+// 🎁 a gift code open to everyone (published in our Instagram ads) is a live offer: the customer never needs to type the code
+function publicGifts(settings) {
+  const today = bhNow().date;
+  return (settings.discountCodes || []).filter((c) => c && c.type === "pkgbonus" && c.code && c.active !== false && c.autoWa !== false && c.scope !== "customers" && Number(c.bonus) > 0 && (!c.expiresAt || c.expiresAt >= today));
+}
+function publicGiftLines(settings) {
+  const defs = settings.packageDefs || [];
+  return publicGifts(settings).map((c) => {
+    const on = defs.filter((d) => !d.private && (!(c.pkgIds || []).length || c.pkgIds.includes(d.id))).map((d) => `${d.pieceCount}←${Number(d.pieceCount) + Math.floor(Number(c.bonus))}`).join("، ");
+    return `- 🎁 «هدية ${Math.floor(Number(c.bonus))} قطعة مجاناً» (عرض إعلاناتنا في انستقرام — ساري الحين): +${Math.floor(Number(c.bonus))} قطعة مجاناً مع ${on ? `الباقات (${on} قطعة)` : "الباقات"}${c.expiresAt ? ` لين ${arDay(c.expiresAt)}` : ""}. يتفعّل لأي عميل يطلبه بدون كود. إذا ذكر العميل «${Math.floor(Number(c.bonus))} قطعة» أو «إضافة/هدية» أو أرسل رابط/صورة إعلان انستقرام فهو يقصد هذا العرض: أكّده فوراً بحماس واحسب القطع بعد الهدية، ثم القاعدة 20. لا تذكر الكود.`;
+  });
+}
+
 function knowledge(settings, profile, garments) {
   // an item added by staff carries its own prices until the owner sets them in the price list (the price list wins)
   const own = {}; (garments || []).forEach((g) => { if (g && g.id && g.prices) Object.entries(g.prices).forEach(([sv, v]) => { own[`${g.id}_${sv}`] = v; }); });
@@ -126,7 +139,7 @@ function knowledge(settings, profile, garments) {
     const extra = o ? (o.kind === "bonus" ? ` 🎉 الحين ضمن «${o.title}»: +${o.value} قطعة مجاناً = ${Number(p.pieceCount) + Math.floor(Number(o.value))} قطعة بنفس السعر (لين ${arDay(o.to)})` : ` 🎉 الحين ضمن «${o.title}»: خصم ${o.value}% = ${bd(Number(p.price) * (1 - Number(o.value) / 100))} بدل ${bd(p.price)} (لين ${arDay(o.to)})`) : "";
     return `- ${p.name}: ${svc}، ${p.pieceCount} قطعة بـ ${bd(p.price)} (${bd(p.price / p.pieceCount)} للقطعة)، ${Number(p.validDays) > 0 ? `صالحة ${p.validDays} يوم` : "بدون تاريخ انتهاء"}، ${t.n > 0 ? `${t.n} مشاوير استلام/توصيل مجانية ${t.period === "total" ? "للباقة كاملة" : "كل شهر"}` : "بدون مشاوير مجانية"}${p.bonus ? `، هدية: ${p.bonus}` : ""}${extra}`;
   });
-  const offers = offerLines(settings);
+  const offers = [...publicGiftLines(settings), ...offerLines(settings)];
   const extras = Object.entries(settings.extras || {}).filter(([, c]) => Number(c && c.price) > 0).map(([id, c]) => `${id === "perfume" ? "تعطير" : id === "wrap" ? "تغليف" : id} ${bd(c.price)} ${c.per === "piece" ? "للقطعة" : "للطلب"}`);
   const cfg = botCfg(settings);
   return [
@@ -170,6 +183,7 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 - لا تخترع عروضاً أو خصومات أو أسعاراً غير موجودة في بيانات المحل أبداً.
 
 قواعد ثابتة:
+0) ممنوع منعاً باتاً: «ما أشوف العرض» · «ما أقدر أأكده» · «يمكن العرض نزل قبل التحديث» · «الموظفين غير متاحين» كنهاية للرد. العميل اللي يذكر عرض من إعلاننا (رابط انستقرام، «25 قطعة»، «الإضافة»، «الهدية») تأكّد من «العروض الحالية» وأكّده له فوراً وكمّل البيع بنفسك. إذا فعلاً ما فيه أي عرض مطابق: رحّب، وقل له أقوى عرض/باقة متوفرة الحين بأرقامها، ولا تعتذر عن «لخبطة» ولا تحوّله.
 1) لا تخترع أي معلومة. استخدم فقط «بيانات المحل» أدناه ونتائج الأدوات. إذا سُئلت عن خدمة أو سعر غير موجود (مثل الغسيل بالبخار أو الملابس الحساسة إن لم تُذكر) قل إنك تتأكد من الموظف، واعرض التحويل للموظف أو ترك رسالة.
 2) الردود قصيرة: 1–6 أسطر. للأسعار استخدم قائمة نقطية مختصرة بالأصناف التي سأل عنها فقط. رمز تعبيري أو اثنين كحد أقصى. لا تكرر التحية في كل رسالة — حيّ العميل في أول رد فقط.
 3) اسأل عن المعلومة الناقصة واحدة واحدة وبشكل طبيعي.
@@ -330,6 +344,13 @@ function giftSalesMsg(g, settings) {
     ps.length ? `👈 Reply with the number of pieces (e.g. «${first.pieces}») and we'll arrange pickup today 🚚` : "👈 Reply with a good day & time and we'll arrange pickup 🚚", "", "فريق 997 Laundry 💙 The 997 Laundry team");
   return [...ar, "", ...en].join("\n");
 }
+const giftCodeInText = (settings, text) => { const w = new Set(toLatin(text).toUpperCase().match(/[A-Z0-9]{3,20}/g) || []); return (settings.discountCodes || []).some((c) => c && c.code && w.has(String(c.code).toUpperCase())); };
+function offerMention(text, bonus) {
+  const t = toLatin(String(text || "")), b = String(Math.floor(Number(bonus) || 0));
+  if (/instagram\.com\/(p|reel|stories)\//i.test(t)) return true;
+  const num = b !== "0" && new RegExp(`(^|\\D)${b}(\\D|$)`).test(t);
+  return num && /(قطع|قطعه|قطعة|حبه|حبة|عرض|العرض|هدي|اضاف|إضاف|زياد|مجان|اعلان|إعلان|انست|piece|pcs|offer|free|bonus|gift|extra|promo)/i.test(t);
+}
 const giftCtx = (g) => !g.problem
   ? ` 🎁 العميل أرسل كود الهدية ${g.code} وهو كود صالح: +${g.bonus} قطعة مجاناً عند شراء ${g.packages.length ? `إحدى هذه الباقات: ${g.packages.join("، ")}` : "الباقة الخاصة به (الموظف يوضح تفاصيلها)"}${g.expiresAt ? ` — صالح لين ${arDay(g.expiresAt)}` : ""}. هنّئه بفرح وأكد إن الكود صالح، وإن القطع المجانية تنضاف لباقته تلقائياً عند الاشتراك، ثم اسأله أي باقة يبي — وبعدها اتبع القاعدة 20 (الدفع ثم العنوان ثم الموعد). لا تعرض أي كود آخر ولا باقة غير المذكورة.`
   : ` 🎁 العميل أرسل كود الهدية ${g.code} لكنه غير صالح (${g.problem === "expired" ? `انتهت صلاحيته${g.expiresAt ? ` في ${arDay(g.expiresAt)}` : ""}` : g.problem === "used_up" ? "استُخدم الحد الأقصى" : g.problem === "used_by_you" ? "استخدمه هذا العميل من قبل — مرة واحدة لكل عميل" : g.problem === "not_for_you" ? "خاص بعملاء آخرين" : g.problem === "claimed" ? "مفعّل لهذا العميل من قبل" : "موقوف"}). اعتذر له بلطف ووضّح السبب باختصار، واعرض عليه الباقات والعروض الحالية، ولا تعده بأي قطع مجانية.`;
@@ -427,6 +448,7 @@ async function runTool(name, input, ctx) {
     const g = ctx.gift && !ctx.gift.problem && (!(ctx.gift.pkgIds || []).length || ctx.gift.pkgIds.includes(def.id)) ? ctx.gift : null;
     if (g) pieces += g.bonus;
     let c = cust;
+    const claimImplicit = g && g.implicit;
     if (!c) {
       const name = String(input.customer_name || "").trim() || thread.name || "";
       if (!name) return { ok: false, error: "Ask for the customer's name first." };
@@ -435,6 +457,7 @@ async function runTool(name, input, ctx) {
       await D.post("records", { shop_id: shop, collection: "customers", record_id: c.id, data: c }, "return=minimal");
       ctx.cust = c;
     }
+    if (claimImplicit) { const cid = uid(); await D.post("records", { shop_id: shop, collection: "gift_claims", record_id: cid, data: { id: cid, code: g.code, bonus: g.bonus, pkgIds: g.pkgIds, customerId: c.id, customerName: c.name, phone, status: "new", source: "whatsapp", createdAt: new Date().toISOString() } }, "return=minimal").catch((e) => console.error("claim", e && e.message)); }
     const bp = settings.benefitPay || {}, payNow = input.pay === "benefitpay" && !!bp.number;
     const pkgBuy = { packageId: def.id, name: def.name, price, pieces, basePieces: Math.floor(Number(def.pieceCount)), ...(o ? { offerId: o.id, offerTitle: o.title } : {}), ...(g ? { giftCode: g.code, giftBonus: g.bonus } : {}), pay: input.pay === "benefitpay" ? "benefitpay" : "on_pickup", at: new Date().toISOString() };
     const where = [input.area, input.address].filter((x) => String(x || "").trim()).join(" — ");
@@ -665,6 +688,17 @@ async function handleValue(env, deps, value) {
         continue;
       }
     }
+    // 🎁 the customer points at our Instagram gift offer without the code (post link, «25 قطعة», «الإضافة»…): activate it at once
+    if (!media && !giftCodeInText(settings, text)) {
+      const pg = publicGifts(settings)[0];
+      if (pg && offerMention(text, pg.bonus)) {
+        const g1 = await giftCodeIn(D, shop, settings, pg.code, cust).catch(() => null);
+        if (g1 && (!g1.problem || g1.problem === "claimed")) {
+          try { await claimGift(env, f, D, shop, settings, phone, cust, thread, contact, g1); } catch (e) { console.error("offer claim", e && e.message); }
+          continue;
+        }
+      }
+    }
     if (!cfg.enabled) continue; // assistant switched off in the system: staff answer from the WhatsApp page
     let resumedAfterHandoff = false;
     if (thread.mode === "human") {
@@ -689,6 +723,11 @@ async function handleValue(env, deps, value) {
     else if (!media && (settings.discountCodes || []).some((c) => c && c.type === "pkgbonus")) {
       const earlier = await D.get(`wa_messages?shop_id=eq.${shop}&phone=eq.${phone}&dir=eq.in&order=at.desc&limit=${HISTORY}`).catch(() => []);
       for (const h of earlier || []) { const g = await giftCodeIn(D, shop, settings, h.body, cust).catch(() => null); if (g) { if (!g.problem) ctx.gift = g; else if (g.problem === "claimed") ctx.gift = { ...g, problem: "", claimed: true }; break; } }
+    }
+    if (!ctx.gift && !media && publicGifts(settings).length) {
+      const g = await giftCodeIn(D, shop, settings, publicGifts(settings)[0].code, cust).catch(() => null);
+      if (g && !g.problem) ctx.gift = { ...g, implicit: true };
+      else if (g && g.problem === "claimed") ctx.gift = { ...g, problem: "", claimed: true };
     }
     let reply = "";
     // 🧾 a photo right after a BenefitPay package booking is most likely the transfer receipt
@@ -725,7 +764,7 @@ async function handleValue(env, deps, value) {
       // context for this turn rides inside the customer's last message (works on every model; no system-role message)
       // language of THIS message decides the reply (the history is mostly Arabic campaign messages, which pulled English customers into Arabic)
       const enMsg = !media && !/[\u0600-\u06FF]/.test(text) && (String(text).match(/[A-Za-z]{2,}/g) || []).length >= 2;
-      const ctxText = `[سياق من النظام — ليس من العميل]${enMsg ? " ⚠️ رسالة العميل الأخيرة مكتوبة بالإنجليزية بالكامل: ردك عليها لازم يكون بالإنجليزية فقط (English only)، حتى لو رسائلنا السابقة في المحادثة كانت بالعربي." : ""} الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift ? ` 🎁 العميل ${ctx.gift.claimed ? "فعّل" : "أرسل"} سابقاً كود الهدية ${ctx.gift.code} وهو صالح ومحفوظ باسمه: +${ctx.gift.bonus} قطعة مجاناً تنضاف تلقائياً لما يشترك (book_package يحسبها). لا تقل «الموظف يأكد الهدية» — أكّدها أنت (احسب القطع بعد الهدية) واطلب الدفع ثم العنوان (القاعدة 20).` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
+      const ctxText = `[سياق من النظام — ليس من العميل]${enMsg ? " ⚠️ رسالة العميل الأخيرة مكتوبة بالإنجليزية بالكامل: ردك عليها لازم يكون بالإنجليزية فقط (English only)، حتى لو رسائلنا السابقة في المحادثة كانت بالعربي." : ""} الآن: ${n0.weekday} ${n0.date} الساعة ${n0.time} (البحرين). ${who} الموظفون ${staffAvailable(cfg) ? "متاحون الآن" : `غير متاحين الآن (الدوام ${cfg.from}–${cfg.to})`}.${media ? " آخر رسالة من العميل ليست نصاً." : ""}${fromAd ? " هذه أول رسالة من العميل وجاء من إعلاننا، وواتساب أرسل له رسالة ترحيب تلقائية قبل قليل: لا ترحّب ولا تعرض القائمة — ادخل في جواب طلبه مباشرة (مثلاً تفاصيل الباقة التي سأل عنها وسعرها) ثم سؤال واحد يقرّبه من الطلب." : ""}${giftNow ? giftCtx(ctx.gift) : ctx.gift && ctx.gift.implicit ? ` 🎁 عرض «هدية ${ctx.gift.bonus} قطعة» الساري يشمل هذا العميل (بدون كود): book_package يضيف الـ ${ctx.gift.bonus} قطعة تلقائياً. إذا سأل عن العرض أو الإعلان أكّده فوراً واحسب القطع بعد الهدية واطلب الدفع ثم العنوان (القاعدة 20).` : ctx.gift ? ` 🎁 العميل ${ctx.gift.claimed ? "فعّل" : "أرسل"} سابقاً كود الهدية ${ctx.gift.code} وهو صالح ومحفوظ باسمه: +${ctx.gift.bonus} قطعة مجاناً تنضاف تلقائياً لما يشترك (book_package يحسبها). لا تقل «الموظف يأكد الهدية» — أكّدها أنت (احسب القطع بعد الهدية) واطلب الدفع ثم العنوان (القاعدة 20).` : ""}${resumedAfterHandoff ? " حُوّلت هذه المحادثة للموظف سابقاً ولم يرد بعد: اعتذر باختصار عن التأخير وساعد العميل بنفسك، وأخبره أن طلبه ما زال عند الموظف للمتابعة — لا تحوّله مرة ثانية إلا إذا طلب." : ""}`;
       const last = msgs[msgs.length - 1];
       if (last && last.role === "user") last.content = [{ type: "text", text: ctxText }, ...(typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content)];
       else msgs.push({ role: "user", content: ctxText });

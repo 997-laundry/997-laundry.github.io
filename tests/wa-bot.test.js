@@ -796,3 +796,25 @@ test("🛒 package sale end to end: gift code claimed → «50» → booking wit
     (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content); assert.equal(r.ok, false); assert.deepEqual(r.packages, ["Package 50ps"]); return text("أي باقة؟"); }]);
   await handle(hook(inbound("97333222222", "ابي الباقة الخاصة")), ENV, { fetch: w.f, ai: ai3 });
 });
+
+test("🎁 customer points at the Instagram gift offer without the code: activated at once; never «I don't see the offer»; booking adds the gift", async () => {
+  const handle = await load(), w = world();
+  w.settings.benefitPay = { number: "39599902" };
+  w.settings.discountCodes.push({ code: "GIFT25", type: "pkgbonus", bonus: 25, pkgIds: [], scope: "all", oncePerCustomer: true, active: true, autoWa: true });
+  // Instagram post link + «عرض ال ٢٥ قطعة»: no AI, the gift is claimed and the package list is sent
+  const ai0 = fakeAI([text("x")]);
+  await handle(hook(inbound("97339990000", "https://www.instagram.com/p/DhvvYORscyY/?hvrq=x\nعرض ال ٢٥ قطعة اضافة للباقة")), ENV, { fetch: w.f, ai: ai0 });
+  assert.equal(ai0.calls.length, 0);
+  assert.match(w.sent[w.sent.length - 1].text.body, /تم تفعيل الكود GIFT25|25 قطعة مجاناً/);
+  assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 1);
+  // a plain «25 قطعة» question from another customer is caught too
+  await handle(hook(inbound("97339990001", "ابي عرض 25 قطعة")), ENV, { fetch: w.f, ai: ai0 });
+  assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 2);
+  // a customer who never mentions it: the AI sees the offer as live, and book_package adds the pieces + records the claim
+  const ai = fakeAI([
+    (p) => { assert.match(p.system[1].text, /هدية 25 قطعة مجاناً/); assert.match(p.system[0].text, /ما أشوف العرض/);
+      return tool("book_package", { package_name: "Package 50ps", customer_name: "سارة", area: "الرفاع", address: "مجمع 905", day: "tomorrow", slot: "evening", pay: "on_pickup", notes: "" }); },
+    (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content); assert.equal(r.pieces, 75); return text("تم"); }]);
+  await handle(hook(inbound("97339990002", "ابي باقة الخمسين")), ENV, { fetch: w.f, ai });
+  assert.equal(w.recs.filter((r) => r.collection === "gift_claims").length, 3);
+});
