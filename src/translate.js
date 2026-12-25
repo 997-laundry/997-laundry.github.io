@@ -509,6 +509,7 @@
 "التقارير": "Reports",
 "التقرير الشهري": "Monthly report",
 "البنك": "Bank",
+"الباقة الأنسب للزبون": "Best package per customer",
 "التكرار": "Frequency",
 "الجرد": "Stock count",
 "الجوال": "Mobile",

@@ -1249,6 +1249,7 @@ body.auth-locked .top-logout{display:none!important}
               <button type="button" class="report-tab" data-report="sales">المبيعات</button>
               <button type="button" class="report-tab" data-report="monthly">📄 التقرير الشهري</button>
               <button type="button" class="report-tab" data-report="bank">🏦 البنك</button>
+              <button type="button" class="report-tab" data-report="pkgfit">🎯 الباقة الأنسب للزبون</button>
             </div>
             <div class="report-date-row">
               <label>من<input type="date" id="reportFromDate" /></label>
@@ -2523,6 +2524,7 @@ body.auth-locked .top-logout{display:none!important}
 "التقارير": "Reports",
 "التقرير الشهري": "Monthly report",
 "البنك": "Bank",
+"الباقة الأنسب للزبون": "Best package per customer",
 "التكرار": "Frequency",
 "الجرد": "Stock count",
 "الجوال": "Mobile",
@@ -12062,6 +12064,97 @@ root.toQR997 = exports.toQR;
     const set = settings.bankFeed && Array.isArray(settings.bankFeed.accounts) ? settings.bankFeed.accounts : null;
     return set && set.length ? { list: set, auto: false } : { list: bankAccountsAll().filter((a) => matchedAccts.has(a)), auto: true };
   }
+  /* 🎯 الباقة الأنسب لكل زبون: من طلباته الفعلية (القطع بأوزان الباقات × سعر القائمة) نحسب استهلاكه الشهري لكل خدمة،
+     ونقارن تكلفته بالسعر العادي مع كل باقة عامة يقدر يخلّصها قبل انتهائها — ونجهّز رسالة واتساب يرسلها الموظف */
+  let pkgFitDays = 90, pkgFitFilter = "all";
+  function pkgFitAnalysis(days) {
+    const today = todayStr(), since = FIN.addDays(today, -days), defs = (settings.packageDefs || []).filter((d) => !d.private && Number(d.pieceCount) > 0 && Number(d.price) > 0);
+    const per = {};
+    orders.forEach((o) => {
+      if (!o || o.status === "cancelled" || !o.customerId || String(o.createdAt || "").slice(0, 10) < since) return;
+      const r = per[o.customerId] || (per[o.customerId] = { orders: 0, first: o.createdAt, dlv: 0, dlvPaid: 0, svc: { iron: { w: 0, v: 0, pkg: 0 }, washiron: { w: 0, v: 0, pkg: 0 } } });
+      r.orders++; if (o.createdAt < r.first) r.first = o.createdAt;
+      (o.items || []).forEach((it) => {
+        const sv = it.serviceId === "iron" ? "iron" : it.serviceId === "washiron" ? "washiron" : null;
+        if (!sv) return;
+        const q = Number(it.qty) || 0, w = it.fromPackageId ? (it.pkgW > 0 ? it.pkgW : 1) : pkgWeight(it.clothingId, sv);
+        if (!w) return;
+        const unit = Number(it.listUnit) > 0 ? Number(it.listUnit) : it.fromPackageId ? priceFor(it.clothingId, sv) : Number(it.unit) || priceFor(it.clothingId, sv);
+        r.svc[sv].w += q * w; r.svc[sv].v += q * unit; if (it.fromPackageId) r.svc[sv].pkg += q * w;
+      });
+      const legs = (o.extras || []).filter((l) => String(l.id || "").startsWith("dlv_"));
+      if (o.delivery || legs.length) r.dlv++;
+      r.dlvPaid += legs.reduce((a, l) => a + (Number(l.total) || 0), 0);
+    });
+    const gifts = (settings.discountCodes || []).filter((c) => c && c.type === "pkgbonus" && c.active !== false && c.autoWa !== false && c.scope !== "customers" && Number(c.bonus) > 0 && (!c.expiresAt || c.expiresAt >= today));
+    return Object.entries(per).map(([cid, r]) => {
+      const c = customers.find((x) => x.id === cid);
+      if (!c) return null;
+      const joined = String(c.createdAt || r.first || "").slice(0, 10);
+      const span = Math.max(30, Math.min(days, Math.round((Date.parse(today) - Date.parse(joined > since ? joined : since)) / 864e5) + 1));
+      const pkgs = customerPackages.filter((p) => p.customerId === cid);
+      const active = pkgs.filter((p) => Number(p.remainingPieces) > 0 && (!p.expiresAt || p.expiresAt >= today));
+      const sv = r.svc.washiron.w >= r.svc.iron.w ? "washiron" : "iron", u = r.svc[sv];
+      if (u.w <= 0) return null;
+      const monthly = round3(u.w / span * 30), avg = round3(u.v / u.w);
+      const choices = defs.filter((d) => d.serviceType === sv && (sv !== "iron" || !r.dlv || Number(d.dlvTrips) > 0)).map((d) => {
+        const vd = Number(d.validDays) || 365, need = Math.ceil(Number(d.pieceCount) / Math.max(0.01, monthly / 30));
+        const g = gifts.find((x) => !(x.pkgIds || []).length || x.pkgIds.includes(d.id)), bonus = g ? Math.floor(Number(g.bonus)) : 0;
+        const usable = Math.min(Number(d.pieceCount) + bonus, monthly / 30 * vd), save = round3(usable * avg - Number(d.price));
+        return { d, need, fits: need <= vd, bonus, save, unit: round3(Number(d.price) / (Number(d.pieceCount) + bonus)) };
+      });
+      const ok = choices.filter((x) => x.fits && x.save > 0).sort((a, b) => b.save - a.save);
+      const best = ok[0] || choices.filter((x) => x.save > 0).sort((a, b) => a.need - b.need)[0] || null;
+      const act = active[0], left = act ? Number(act.remainingPieces) : 0;
+      const pkgMonthly = round3((r.svc.iron.pkg + r.svc.washiron.pkg) / span * 30);
+      const runOut = act && pkgMonthly > 0 ? Math.round(left / (pkgMonthly / 30)) : null;
+      const daysLeft = act && act.expiresAt ? Math.max(0, Math.round((Date.parse(act.expiresAt) - Date.parse(today)) / 864e5)) : null;
+      let tag = "none";
+      if (act) tag = runOut !== null && daysLeft !== null && runOut < daysLeft - 7 ? "upgrade" : runOut !== null && daysLeft !== null && runOut > daysLeft + 7 ? "waste" : "ok";
+      else if (best && best.fits) tag = "sell";
+      else if (best) tag = "slow";
+      return { c, r, sv, monthly, avg, best, act, left, runOut, daysLeft, tag, pkgCount: pkgs.length };
+    }).filter(Boolean).sort((a, b) => (b.best ? b.best.save : 0) - (a.best ? a.best.save : 0) || b.monthly - a.monthly);
+  }
+  function pkgFitMsg(x) {
+    const n = String(x.c.name || "").split(/\s+/)[0] || "", b = x.best, d = b && b.d, svc = x.sv === "iron" ? "كوي" : "غسيل وكوي";
+    if (x.act && x.tag === "upgrade") return `هلا ${n} 🌸\nلاحظنا إن باقتك «${x.act.name}» قربت تخلص — باقي فيها ${x.left} قطعة، وعلى استخدامك (تقريباً ${Math.round(x.monthly)} قطعة بالشهر) بتخلص خلال ${x.runOut} يوم تقريباً.${d ? `\nالأوفر لك المرة الجاية باقة «${d.name}»: ${d.pieceCount} قطعة${b.bonus ? ` + ${b.bonus} هدية` : ""} بـ ${money(d.price)}، يعني القطعة بـ ${money(b.unit)} بدل ${money(x.avg)} بالسعر العادي.` : ""}\nتبي نجهزها لك أول ما تخلص الحالية؟`;
+    if (!d) return "";
+    return `هلا ${n} 🌸\nراجعنا طلباتك عندنا: تقريباً ${Math.round(x.monthly)} قطعة ${svc} بالشهر، والقطعة تطلع عليك بالسعر العادي بمعدل ${money(x.avg)}.\nلو تشترك في باقة «${d.name}»: ${d.pieceCount} قطعة${b.bonus ? ` + ${b.bonus} هدية` : ""} بـ ${money(d.price)}${Number(d.validDays) ? ` (صالحة ${d.validDays} يوم` : " ("}${Number(d.dlvTrips) ? ` · ${d.dlvTrips} مشاوير استلام وتوصيل مجانية` : ""})، القطعة تصير بـ ${money(b.unit)} — يعني توفّر تقريباً ${money(b.save)} على الباقة 💰\nتبي أفعّلها لك؟ ونقدر نستلم ثيابك من البيت بعد 🚚`;
+  }
+  function renderPkgFitReport(content) {
+    const en = lang !== "ar", L = (a, e) => (en ? e : a);
+    const all = pkgFitAnalysis(pkgFitDays);
+    const TAGS = { sell: ["💰 يوفّر لو اشترك", "💰 Saves with a package"], upgrade: ["⬆️ باقته بتخلص قبل وقتها", "⬆️ Package runs out early"], waste: ["⏳ باقته بتنتهي وفيها قطع", "⏳ Package will expire unused"], ok: ["✅ باقته مناسبة", "✅ Package fits"], slow: ["🐢 استخدامه قليل", "🐢 Low usage"], none: ["—", "—"] };
+    const rows = all.filter((x) => pkgFitFilter === "all" || x.tag === pkgFitFilter);
+    const totalSave = round3(all.filter((x) => x.tag === "sell").reduce((a, x) => a + x.best.save, 0));
+    const cnt = (k) => all.filter((x) => x.tag === k).length;
+    content.innerHTML = `<div class="panel"><div class="panel-header"><div><h3>🎯 ${L("الباقة الأنسب لكل زبون", "Best package for each customer")}</h3>
+      <p>${L("من طلبات الزبون الفعلية: كم قطعة يجيب بالشهر، كم تطلع عليه القطعة بالسعر العادي، وأي باقة توفّر عليه أكثر وهو يقدر يخلّصها قبل انتهائها. اضغط «📲 أرسل له» ويفتح الواتساب برسالة جاهزة.", "From each customer's real orders: pieces per month, average price per piece, and the package that saves the most that he can use before it expires. Tap «📲 Send» to open WhatsApp with a ready message.")}</p></div>
+      <div class="row-actions"><select id="pkgFitDays" class="inv-search" style="width:auto;margin:0">${[30, 60, 90, 180, 365].map((d) => `<option value="${d}"${d === pkgFitDays ? " selected" : ""}>${L(`آخر ${d} يوم`, `Last ${d} days`)}</option>`).join("")}</select>
+      <select id="pkgFitFilter" class="inv-search" style="width:auto;margin:0"><option value="all">${L("الكل", "All")} (${all.length})</option>${["sell", "upgrade", "waste", "ok", "slow"].map((k) => `<option value="${k}"${k === pkgFitFilter ? " selected" : ""}>${TAGS[k][en ? 1 : 0]} (${cnt(k)})</option>`).join("")}</select></div></div>
+      <div class="metrics-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+        <div class="metric-card"><div class="metric-top"><span>${TAGS.sell[en ? 1 : 0]}</span></div><div class="metric-value" style="color:var(--success)">${cnt("sell")}</div></div>
+        <div class="metric-card"><div class="metric-top"><span>${L("توفيرهم المتوقع (حجة البيع)", "Their expected saving")}</span></div><div class="metric-value">${money(totalSave)}</div></div>
+        <div class="metric-card"><div class="metric-top"><span>${TAGS.upgrade[en ? 1 : 0]}</span></div><div class="metric-value">${cnt("upgrade")}</div></div>
+        <div class="metric-card"><div class="metric-top"><span>${TAGS.waste[en ? 1 : 0]}</span></div><div class="metric-value">${cnt("waste")}</div></div>
+      </div>
+      ${rows.length ? `<div class="table-wrap" style="margin-top:14px"><table class="data-table pkgfit-table"><thead><tr><th>${L("الزبون", "Customer")}</th><th>${L("الطلبات", "Orders")}</th><th>${L("قطع/شهر", "Pcs/month")}</th><th>${L("القطعة بالسعر العادي", "Avg piece price")}</th><th>${L("باقته الحالية", "Current package")}</th><th>${L("الباقة الأنسب", "Best package")}</th><th>${L("التوفير", "Saving")}</th><th>${L("الحالة", "Status")}</th><th></th></tr></thead>
+      <tbody>${rows.map((x, i) => `<tr><td><b data-no-tr>${esc(x.c.name || "")}</b><div class="inv-muted" style="font-size:11px">${x.sv === "iron" ? L("كوي", "Iron") : L("غسيل وكوي", "Wash & iron")}${x.r.dlv ? " · 🚚" : ""}</div></td><td>${x.r.orders}</td><td><b>${Math.round(x.monthly)}</b></td><td>${money(x.avg)}</td>
+        <td>${x.act ? `<span data-no-tr>${esc(x.act.name)}</span><div class="inv-muted" style="font-size:11px">${L(`باقي ${x.left} قطعة`, `${x.left} left`)}${x.daysLeft !== null ? L(` · ${x.daysLeft} يوم`, ` · ${x.daysLeft} d`) : ""}${x.runOut !== null ? L(` · تخلص خلال ~${x.runOut} يوم`, ` · runs out in ~${x.runOut} d`) : ""}</div>` : x.pkgCount ? L("انتهت باقته", "Package ended") : "—"}</td>
+        <td>${x.best ? `<span data-no-tr>${esc(x.best.d.name)}</span><div class="inv-muted" style="font-size:11px">${x.best.d.pieceCount}${x.best.bonus ? ` + ${x.best.bonus} 🎁` : ""} · ${money(x.best.d.price)} · ${L(`القطعة ${money(x.best.unit)}`, `${money(x.best.unit)}/pc`)}${x.best.fits ? "" : L(` · يحتاج ${x.best.need} يوم`, ` · needs ${x.best.need} d`)}</div>` : "—"}</td>
+        <td>${x.best && x.best.save > 0 ? `<b style="color:var(--success)">${money(x.best.save)}</b>` : "—"}</td><td>${TAGS[x.tag][en ? 1 : 0]}</td>
+        <td>${pkgFitMsg(x) && x.c.phone ? `<button class="secondary-btn" type="button" data-pkgfit-wa="${i}">📲 ${L("أرسل له", "Send")}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="inv-muted" style="margin-top:14px">${L("ما في طلبات في هالفترة.", "No orders in this period.")}</p>`}
+      <p class="inv-muted" style="margin-top:10px;font-size:12px">${L("الحساب بأوزان الباقات (العباية = قطعتين…) وأسعار القائمة. «يوفّر» = قيمة القطع اللي بيستخدمها فعلاً خلال صلاحية الباقة بالسعر العادي ناقص سعر الباقة. الباقات الخاصة 🔒 ما تنعرض.", "Uses package weights and list prices. Saving = value at list prices of the pieces he will really use within the validity, minus the package price. Private 🔒 packages are never offered.")}</p></div>`;
+    document.getElementById("pkgFitDays").addEventListener("change", (e) => { pkgFitDays = Number(e.target.value) || 90; renderPkgFitReport(content); });
+    document.getElementById("pkgFitFilter").addEventListener("change", (e) => { pkgFitFilter = e.target.value; renderPkgFitReport(content); });
+    content.querySelectorAll("[data-pkgfit-wa]").forEach((b) => b.addEventListener("click", () => {
+      const x = rows[Number(b.dataset.pkgfitWa)]; if (!x) return;
+      logActivity(`🎯 عرض باقة مناسبة للعميل ${x.c.name}${x.best ? ` — «${x.best.d.name}» توفير ${money(x.best.save)}` : ""}`);
+      openWhatsApp(x.c.phone, pkgFitMsg(x));
+    }));
+  }
+
   function renderBankReport(content, fromInput, toInput) {
     const en = lang !== "ar";
     const L = (ar, e) => (en ? e : ar);
@@ -12211,6 +12304,7 @@ root.toQR997 = exports.toQR;
     // 💳 مطابقة BenefitPay: كل دفعة بـ Benefit في الفترة مع رقم العملية — للمقارنة مع كشف تطبيق BenefitPay
     const bpRows = bankSidePays(fromInput, toInput, ["benefitpay"]);
     if (activeReportType === "bank") { renderBankReport(content, fromInput, toInput); return; }
+    if (activeReportType === "pkgfit") { renderPkgFitReport(content); return; }
     const bpPanel = bpRows.length ? `<div class="panel"><div class="panel-header"><div><h3>💳 ${lang !== "ar" ? "BenefitPay payments — reconcile with the BenefitPay app" : "مدفوعات BenefitPay — طابقها مع كشف تطبيق BenefitPay"}</h3>
       <p>${bpRows.length} ${lang !== "ar" ? "payments" : "دفعة"} · <b>${money(bpRows.reduce((a, r) => a + r.amount, 0))}</b>${bpRows.some((r) => !r.ref) ? ` · <b style="color:var(--danger)">⚠ ${bpRows.filter((r) => !r.ref).length} ${lang !== "ar" ? "without a reference number" : "بدون رقم عملية"}</b>` : ""}</p></div></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>${lang !== "ar" ? "Time" : "الوقت"}</th><th>${lang !== "ar" ? "Customer" : "العميل"}</th><th>${lang !== "ar" ? "For" : "عن"}</th><th>${lang !== "ar" ? "Amount" : "المبلغ"}</th><th>${lang !== "ar" ? "Reference" : "رقم العملية"}</th></tr></thead>
