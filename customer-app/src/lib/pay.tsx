@@ -49,7 +49,15 @@ export function PayProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
   const checking = useRef(false);
 
-  useEffect(() => { api<{ on: boolean }>("pay_info").then((r) => setOn(!!r.on)).catch(() => setOn(false)); }, []);
+  useEffect(() => {
+    (async () => {
+      // the owner's trial link (…/app/?paytest=1) turns on test payments on this device only
+      let test = (await getItem("l997c_paytest")) === "1";
+      if (Platform.OS === "web") { try { const u = new URL(window.location.href); if (u.searchParams.get("paytest") === "1") { test = true; await setItem("l997c_paytest", "1"); } if (u.searchParams.get("paytest") === "0") { test = false; await removeItem("l997c_paytest"); } } catch { /* ignore */ } }
+      const r = await api<{ on: boolean }>("pay_info", test ? { test: true } : {}).catch(() => ({ on: false }));
+      setOn(!!r.on);
+    })();
+  }, []);
 
   // asks the server (which asks the gateway) a few times: BenefitPay confirms within seconds
   const check = useCallback(async (id: string) => {

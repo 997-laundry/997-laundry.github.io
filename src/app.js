@@ -4398,7 +4398,7 @@
   function applyOnlinePays() {
     if (!me || !onlinePays.length) return 0;
     let n = 0;
-    onlinePays.filter((p) => p.kind === "paid" && p.payId && Number(p.amount) > 0).forEach((p) => {
+    onlinePays.filter((p) => p.kind === "paid" && p.payId && Number(p.amount) > 0 && !p.test).forEach((p) => { // a trial payment (test key) is never counted
       const lid = "olp_" + p.payId;
       if (ledger.some((t) => t.id === lid) || orders.some((o) => o.payment && o.payment.onlinePayId === p.payId)) return;
       const c = customers.find((x) => x.id === p.customerId); if (!c) return;

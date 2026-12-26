@@ -752,6 +752,8 @@ async function mine(D, shop, cust, withLedgerPkgs) {
 const TAP_API = "https://api.tap.company/v2";
 const PAY_MIN = 0.1, PAY_MAX = 500;
 const payOn = (env) => /^sk_(live|test)_[A-Za-z0-9]{10,}$/.test(String(env.TAP_SECRET_KEY || ""));
+// a test key (sk_test_) is for the owner's trial only: hidden from customers (the app asks with ?paytest=1), and a test payment is marked test — the system never counts it
+const payTest = (env) => /^sk_test_/.test(String(env.TAP_SECRET_KEY || ""));
 async function tap(env, f, path, body) {
   const r = await f(`${TAP_API}${path}`, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${env.TAP_SECRET_KEY}`, "Content-Type": "application/json", accept: "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { j = null; }
@@ -788,7 +790,7 @@ async function settlePay(D, shop, env, f, intent) {
   if (paid) {
     const ok = { id: `${intent.id}_ok`, kind: "paid", payId: intent.id, chargeId: ch.id, customerId: intent.customerId, customerName: intent.customerName, target: intent.target,
       packageId: intent.packageId || "", packageName: intent.packageName || "", orderId: intent.orderId || "", orderNumber: intent.orderNumber || "", pieces: intent.pieces || 0, offerId: intent.offerId || "", amount: r3(intent.amount),
-      ref: String((ch.reference && (ch.reference.payment || ch.reference.track)) || ch.id).slice(0, 40), method: "benefitpay", paidAt: new Date().toISOString(), source: "tap" };
+      ref: String((ch.reference && (ch.reference.payment || ch.reference.track)) || ch.id).slice(0, 40), method: "benefitpay", paidAt: new Date().toISOString(), source: "tap", ...(ch.live_mode === false || payTest(env) ? { test: true } : {}) };
     try { await insertRecord(D, shop, "online_payments", ok); } catch (e) { if (e.status !== 409) throw e; } // 409 = already recorded
     return "paid";
   }
@@ -864,7 +866,7 @@ async function act(action, body, env, f, base) {
     return json(200, { ok: true, token, customer: { id: c.id, name: c.name, phone } });
   }
 
-  if (action === "pay_info") return json(200, { on: payOn(env), methods: payOn(env) ? ["benefitpay"] : [] });
+  if (action === "pay_info") { const on = payOn(env) && (!payTest(env) || body.test === true); return json(200, { on, test: on && payTest(env), methods: on ? ["benefitpay"] : [] }); }
 
   // ---- everything below needs a signed-in customer ----
   const tok = await readToken(env, body.token);

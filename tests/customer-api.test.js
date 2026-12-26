@@ -309,7 +309,7 @@ function payWorld() {
     const res = (b, s = 200) => new Response(JSON.stringify(b), { status: s });
     if (url.startsWith("https://api.tap.company/v2/charges")) {
       if ((opt.method || "GET") === "POST") {
-        assert.equal(opt.headers.Authorization, "Bearer sk_test_abcdefghijklmnop");
+        assert.match(opt.headers.Authorization, /^Bearer sk_(live|test)_abcdefghijklmnop$/);
         const b = JSON.parse(opt.body); sent.push(b);
         const id = "chg_TS" + String(sent.length).padStart(10, "0");
         charges[id] = { id, status: "INITIATED", amount: b.amount, currency: b.currency, metadata: b.metadata, reference: { transaction: b.reference.transaction, payment: "BPREF" + sent.length }, transaction: { url: "https://checkout.tap.company/?mode=page&token=" + id } };
@@ -327,15 +327,31 @@ function payWorld() {
   };
   return { w, charges, sent };
 }
-const PENV = { ...ENV, TAP_SECRET_KEY: "sk_test_abcdefghijklmnop" };
+const PENV = { ...ENV, TAP_SECRET_KEY: "sk_live_abcdefghijklmnop" };
+const TENV = { ...ENV, TAP_SECRET_KEY: "sk_test_abcdefghijklmnop" };
 const pcall = (handle, w, body, env = PENV, url = "https://x/functions/v1/customer-api") => handle(new Request(url, { method: "POST", body: JSON.stringify(body) }), env, { fetch: w.f }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
 test("💳 payment is off until the gateway key is set; the app then hides the button", async () => {
   const handle = await load(), { w } = payWorld();
   const { token } = await signIn(handle, w, "97333111111");
-  assert.deepEqual((await pcall(handle, w, { action: "pay_info" }, ENV)).body, { on: false, methods: [] });
+  assert.deepEqual((await pcall(handle, w, { action: "pay_info" }, ENV)).body, { on: false, test: false, methods: [] });
   assert.equal((await pcall(handle, w, { action: "pay_start", kind: "owed", token }, ENV)).status, 503);
   assert.equal((await pcall(handle, w, { action: "pay_info" })).body.on, true);
+});
+
+test("💳 test key: customers never see payment; the owner's trial link does, and a trial payment is marked test (never counted)", async () => {
+  const handle = await load(), { w, charges } = payWorld();
+  const { token } = await signIn(handle, w, "97333111111");
+  assert.equal((await pcall(handle, w, { action: "pay_info" }, TENV)).body.on, false);
+  assert.deepEqual((await pcall(handle, w, { action: "pay_info", test: true }, TENV)).body, { on: true, test: true, methods: ["benefitpay"] });
+  const r = (await pcall(handle, w, { action: "pay_start", kind: "owed", token }, TENV)).body;
+  if (r.ok) {
+    const ch = Object.values(charges).pop(); ch.status = "CAPTURED"; ch.live_mode = false;
+    assert.equal((await pcall(handle, w, { action: "pay_check", id: r.id, token }, TENV)).body.status, "paid");
+    assert.equal(w.recs.find((x) => x.collection === "online_payments" && x.data.kind === "paid").data.test, true);
+  }
+  // live key: payments open to everyone and nothing is marked test
+  assert.equal((await pcall(handle, w, { action: "pay_info" })).body.test, false);
 });
 
 test("💳 pay what I owe: amount comes from MY file (never from the app), BenefitPay page returned, recorded only after the gateway says CAPTURED, once", async () => {

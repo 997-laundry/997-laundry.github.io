@@ -28,6 +28,7 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
     localStorage.setItem("l997_online_payments", JSON.stringify([
       { id: "pay_aaaaaaaaaaaaaaaaaaaaaaaa_ok", kind: "paid", payId: "pay_aaaaaaaaaaaaaaaaaaaaaaaa", customerId: "c1", target: "owed", amount: 2, ref: "BPREF1", method: "benefitpay", paidAt: H(2) },
       { id: "pay_cccccccccccccccccccccccc_ok", kind: "paid", payId: "pay_cccccccccccccccccccccccc", customerId: "c1", target: "order", orderId: "o9", orderNumber: "00009", amount: 1.5, ref: "BPREF3", method: "benefitpay", paidAt: H(1) },
+      { id: "pay_tttttttttttttttttttttttt_ok", kind: "paid", payId: "pay_tttttttttttttttttttttttt", customerId: "c1", target: "owed", amount: 5, ref: "TEST1", method: "benefitpay", paidAt: H(2), test: true },
       { id: "pay_bbbbbbbbbbbbbbbbbbbbbbbb_ok", kind: "paid", payId: "pay_bbbbbbbbbbbbbbbbbbbbbbbb", customerId: "c1", target: "package", packageId: "p50", packageName: "غسيل وكوي 50", pieces: 55, amount: 16.9, ref: "BPREF2", method: "benefitpay", paidAt: H(1) },
     ]));
     // booked on WhatsApp with a gift code, then paid from the BenefitPay link
@@ -53,6 +54,7 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   let led = await ls("l997_ledger") || [];
   const cr = led.find((t) => t.id === "olp_pay_aaaaaaaaaaaaaaaaaaaaaaaa"), pk = led.find((t) => t.id === "olp_pay_bbbbbbbbbbbbbbbbbbbbbbbb");
   check("online payment → credit in the customer's account", cr && cr.type === "credit" && cr.amount === 2 && cr.method === "benefitpay" && cr.online === true, JSON.stringify(cr));
+  check("a trial payment (Tap test key) is never counted", !led.some((t) => t.id === "olp_pay_tttttttttttttttttttttttt"));
   check("customer balance went up by the payment", (await ls("l997_customers")).find((c) => c.id === "c1").balance === 2);
   const cps = (await ls("l997_customer_packages")) || [];
   check("online package purchase → package active with its pieces and expiry", pk && pk.type === "package_purchase" && pk.price === 16.9 && cps.some((p) => p.id === "olpk_pay_bbbbbbbbbbbbbbbbbbbbbbbb" && p.totalPieces === 80 && p.remainingPieces === 80 && p.expiresAt), JSON.stringify(cps));

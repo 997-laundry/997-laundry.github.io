@@ -398,7 +398,8 @@ async function appLoginLink(env, phone, ttlMs = 30 * 60e3) {
   return `${site}app/?t=${body}.${sig}`;
 }
 // 💳 one-tap BenefitPay (Tap Payments) — on once TAP_SECRET_KEY is saved in Supabase secrets (same rule as customer-api)
-const payOn = (env) => /^sk_(live|test)_[A-Za-z0-9]{10,}$/.test(String((env && env.TAP_SECRET_KEY) || ""));
+// live key only: a test key never puts a payment link in a customer's WhatsApp
+const payOn = (env) => /^sk_live_[A-Za-z0-9]{10,}$/.test(String((env && env.TAP_SECRET_KEY) || ""));
 // a link that signs the customer into the app and opens the BenefitPay page for this package at once (price set by the server)
 async function packagePayLink(env, phone, cust, defId) {
   const site = String(env.SITE_URL || "https://997-laundry.github.io/").replace(/\/?$/, "/");

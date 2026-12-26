@@ -224,7 +224,8 @@ function check(name, cond, detail) {
   const isEn = await page.evaluate(() => document.documentElement.lang === "en" || document.documentElement.dir === "ltr");
   await nav("delivery"); await wait(300);
   const arab = (t) => (t.match(/[\u0600-\u06FF]{3,}(?:\s+[\u0600-\u06FF]{2,})*/g) || []).filter((x) => !/الرفاع|مجمع|طريق|منزل|سند|عسكر|باقة 50/.test(x));
-  const enPage = await page.textContent("#deliveryRoot");
+  // area names in the route schedule are the shop's own data (marked data-no-tr), like customer addresses
+  const enPage = await page.evaluate(() => { const r = document.getElementById("deliveryRoot").cloneNode(true); r.querySelectorAll("[data-no-tr]").forEach((x) => x.remove()); return r.textContent; });
   check("English: delivery page has no Arabic labels (customer addresses aside)", isEn && arab(enPage).length === 0, JSON.stringify(arab(enPage).slice(0, 8)));
   await page.click("#newPickupBtn"); await wait(150);
   const enForm = await page.textContent("#quickFormDialog");

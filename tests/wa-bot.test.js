@@ -797,7 +797,7 @@ test("🛒 package sale end to end: gift code claimed → «50» → booking wit
 test("💳 BenefitPay link: with the Tap key saved, a package booking returns a one-tap pay link for that package; without it, the number as before", async () => {
   const handle = await load(), w = world();
   w.settings.benefitPay = { number: "39599902" };
-  const PENV = { ...ENV, TAP_SECRET_KEY: "sk_test_abcdefghijklmnop" };
+  const PENV = { ...ENV, TAP_SECRET_KEY: "sk_live_abcdefghijklmnop" };
   const ai = fakeAI([
     (p) => { assert.match(p.system[1].text, /الدفع برابط BenefitPay: متوفر/); return tool("book_package", { package_name: "Package 50ps", customer_name: "مريم", area: "الرفاع", address: "مجمع 905", day: "tomorrow", slot: "evening", pay: "benefitpay", notes: "" }); },
     (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content);
