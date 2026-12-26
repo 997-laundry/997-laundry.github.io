@@ -30,6 +30,9 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
       { id: "pay_cccccccccccccccccccccccc_ok", kind: "paid", payId: "pay_cccccccccccccccccccccccc", customerId: "c1", target: "order", orderId: "o9", orderNumber: "00009", amount: 1.5, ref: "BPREF3", method: "benefitpay", paidAt: H(1) },
       { id: "pay_bbbbbbbbbbbbbbbbbbbbbbbb_ok", kind: "paid", payId: "pay_bbbbbbbbbbbbbbbbbbbbbbbb", customerId: "c1", target: "package", packageId: "p50", packageName: "غسيل وكوي 50", pieces: 55, amount: 16.9, ref: "BPREF2", method: "benefitpay", paidAt: H(1) },
     ]));
+    // booked on WhatsApp with a gift code, then paid from the BenefitPay link
+    localStorage.setItem("l997_suspended_orders", JSON.stringify([{ id: "rq1", kind: "pickup", source: "whatsapp", needsConfirm: false, customerId: "c1", customerName: "Huda", address: "Riffa", date: H(-24).slice(0, 10), slot: "evening", drop: true, status: "new", items: [], extras: [], createdAt: H(3), pkgBuy: { packageId: "p50", name: "غسيل وكوي 50", price: 16.9, pieces: 80, basePieces: 50, giftCode: "GIFT25", giftBonus: 25, pay: "benefitpay" } }]));
+    localStorage.setItem("l997_gift_claims", JSON.stringify([{ id: "gc1", code: "GIFT25", bonus: 25, pkgIds: ["p50"], customerId: "c1", customerName: "Huda", status: "new", source: "whatsapp", createdAt: H(3) }]));
     localStorage.setItem("l997_bank_tx", JSON.stringify([
       { id: "als_1", dir: "in", amount: 2.8, account: "55220000", ref: "ABCO260000000001", at: H(29), balanceAfter: 10, source: "gmail" },
       { id: "als_2", dir: "in", amount: 1.96, account: "55220000", ref: "BP1", at: H(20), balanceAfter: 11.96, source: "gmail" },
@@ -52,7 +55,10 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   check("online payment → credit in the customer's account", cr && cr.type === "credit" && cr.amount === 2 && cr.method === "benefitpay" && cr.online === true, JSON.stringify(cr));
   check("customer balance went up by the payment", (await ls("l997_customers")).find((c) => c.id === "c1").balance === 2);
   const cps = (await ls("l997_customer_packages")) || [];
-  check("online package purchase → package active with its pieces and expiry", pk && pk.type === "package_purchase" && pk.price === 16.9 && cps.some((p) => p.id === "olpk_pay_bbbbbbbbbbbbbbbbbbbbbbbb" && p.totalPieces === 55 && p.remainingPieces === 55 && p.expiresAt), JSON.stringify(cps));
+  check("online package purchase → package active with its pieces and expiry", pk && pk.type === "package_purchase" && pk.price === 16.9 && cps.some((p) => p.id === "olpk_pay_bbbbbbbbbbbbbbbbbbbbbbbb" && p.totalPieces === 80 && p.remainingPieces === 80 && p.expiresAt), JSON.stringify(cps));
+  const rq = ((await ls("l997_suspended_orders")) || []).find((r) => r.id === "rq1"), gc = ((await ls("l997_gift_claims")) || [])[0];
+  check("paid from the WhatsApp link → the booking's «sell the package» is marked done (never sold twice)", rq && rq.pkgBuy.soldPkgId === "olpk_pay_bbbbbbbbbbbbbbbbbbbbbbbb" && rq.pkgBuy.paidOnline === true, JSON.stringify(rq && rq.pkgBuy));
+  check("the gift code waiting for the customer lands on the package just paid (55 + 25)", gc && gc.status === "applied" && gc.packageId === "olpk_pay_bbbbbbbbbbbbbbbbbbbbbbbb", JSON.stringify(gc));
   await page.reload(); await page.waitForSelector("body:not(.auth-locked)").catch(() => {}); await wait(500);
   if (await page.$("#au_user")) { await page.fill("#au_user", "owner"); await page.fill("#au_pw", PW); await page.press("#au_pw", "Enter"); await page.waitForSelector("body:not(.auth-locked)"); await wait(400); }
   led = await ls("l997_ledger") || [];

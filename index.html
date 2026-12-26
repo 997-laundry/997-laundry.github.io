@@ -9279,6 +9279,9 @@ root.toQR997 = exports.toQR;
         customerPackages.unshift(cp);
         ledger.unshift({ id: lid, byId: "", customerId: c.id, type: "package_purchase", amount: 0, price: amount, packageId: cp.id, balanceAfter: c.balance, method: "benefitpay", ref, online: true, note: `شراء باقة: ${def.name} — ${money(amount)} — 💳 دفع أونلاين من التطبيق`, orderId: null, at });
         logActivity(`💳 ${c.name} اشترى باقة «${def.name}» من التطبيق ودفع ${money(amount)} ببنفت باي (${pieces} قطعة) — فُعّلت تلقائياً`, amount);
+        // booked on WhatsApp/the app and paid from the link: the open pickup's «sell the package» is done — never sold twice
+        const req = suspendedOrders.find((r) => r.customerId === c.id && r.pkgBuy && r.pkgBuy.packageId === def.id && !r.pkgBuy.soldPkgId);
+        if (req) { req.pkgBuy = { ...req.pkgBuy, soldPkgId: cp.id, soldAt: at, paidOnline: true, pay: "benefitpay" }; save("l997_suspended_orders", suspendedOrders); }
       } else {
         c.balance = round3(c.balance + amount);
         ledger.unshift({ id: lid, byId: "", customerId: c.id, type: "credit", amount, balanceAfter: c.balance, method: "benefitpay", ref, online: true, note: p.target === "package" ? `💳 دفع أونلاين لباقة «${p.packageName || ""}» (غير موجودة الآن) — أُضيف كرصيد` : "💳 دفع أونلاين من التطبيق (بنفت باي)", orderId: null, at });
@@ -9286,6 +9289,7 @@ root.toQR997 = exports.toQR;
       }
       n++;
     });
+    if (n) { try { applyGiftClaims(); } catch (e) { console.error(e); } } // a gift code waiting for this customer lands on the package just paid
     if (n) { persistAll(); toast(lang !== "ar" ? `💳 ${n} online payment(s) recorded` : `💳 وصلت ${n} دفعة أونلاين من التطبيق وسُجّلت في حسابات العملاء`); }
     return n;
   }
@@ -13671,7 +13675,7 @@ root.toQR997 = exports.toQR;
         <div class="dlv-line">⏰ <b>${esc(whenLabel(r.date, r.slot))}</b>${late ? ` · <b style="color:var(--danger)">${DL("متأخر", "Late")}</b>` : ""} · ${r.drop !== false ? DL("📦 مع توصيل", "📦 with delivery back") : DL("🏪 يستلم من المحل", "🏪 collects at shop")}</div>
         ${r.notes ? `<div class="dlv-line section-note">📝 ${esc(r.notes)}</div>` : ""}
         ${r.pkgBuy ? `<div class="dlv-pkgbuy">🛒 ${DL("يبي يشترك في باقة", "Wants to buy a package")}: <b>${esc(r.pkgBuy.name || "")}</b> · ${r.pkgBuy.pieces || "?"} ${DL("قطعة", "pcs")}${r.pkgBuy.giftCode ? ` (🎁 ${esc(r.pkgBuy.giftCode)} +${r.pkgBuy.giftBonus || 0})` : ""} · <b>${money(r.pkgBuy.price)}</b> · ${r.pkgBuy.pay === "benefitpay" ? DL("💳 قال بيدفع BenefitPay — تأكد من وصول المبلغ", "💳 will pay by BenefitPay — check the money arrived") : DL("💵 يدفع عند الاستلام", "💵 pays on pickup")}
-          ${r.pkgBuy.soldPkgId ? `<div>✅ ${DL("تم بيع الباقة", "Package sold")}</div>` : `<button type="button" class="mini-btn" data-req-sellpkg="${r.id}">🎟 ${DL("بيع الباقة الآن", "Sell the package now")}</button>`}</div>` : ""}
+          ${r.pkgBuy.soldPkgId ? `<div>✅ ${r.pkgBuy.paidOnline ? DL("دفع ببنفت من الرابط — الباقة مفعّلة", "Paid by BenefitPay link — package active") : DL("تم بيع الباقة", "Package sold")}</div>` : `<button type="button" class="mini-btn" data-req-sellpkg="${r.id}">🎟 ${DL("بيع الباقة الآن", "Sell the package now")}</button>`}</div>` : ""}
         ${st === "collected" ? `<div class="dlv-line">🛍 <b>${r.bags || "?"}</b> ${DL("أكياس", "bags")}${r.pcsEst ? ` · ~${r.pcsEst} ${DL("قطعة", "pcs")}` : ""} · ${esc(r.driver || "")} · ${fmtDT(r.collectedAt)}</div>` : ""}
         ${tries(r)}
         ${r.needsConfirm ? `<div class="dlv-wa">${r.source === "app" ? `📱 ${DL("طلب من تطبيق العملاء — بانتظار تأكيدك للعميل", "Request from the customer app — waiting for you to confirm")}` : `📲 ${DL("طلب من واتساب (المساعد الذكي) — بانتظار تأكيدك للعميل", "Request from WhatsApp (AI assistant) — waiting for you to confirm")}`}</div><button type="button" class="primary-btn dlv-main" data-req-confirm="${r.id}">✓ ${DL("تأكيد الموعد للعميل", "Confirm the pickup to the customer")}</button>`

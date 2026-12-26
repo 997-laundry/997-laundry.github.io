@@ -794,6 +794,26 @@ test("🛒 package sale end to end: gift code claimed → «50» → booking wit
   await handle(hook(inbound("97333222222", "ابي الباقة الخاصة")), ENV, { fetch: w.f, ai: ai3 });
 });
 
+test("💳 BenefitPay link: with the Tap key saved, a package booking returns a one-tap pay link for that package; without it, the number as before", async () => {
+  const handle = await load(), w = world();
+  w.settings.benefitPay = { number: "39599902" };
+  const PENV = { ...ENV, TAP_SECRET_KEY: "sk_test_abcdefghijklmnop" };
+  const ai = fakeAI([
+    (p) => { assert.match(p.system[1].text, /الدفع برابط BenefitPay: متوفر/); return tool("book_package", { package_name: "Package 50ps", customer_name: "مريم", area: "الرفاع", address: "مجمع 905", day: "tomorrow", slot: "evening", pay: "benefitpay", notes: "" }); },
+    (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content);
+      assert.equal(r.ok, true); assert.equal(r.payment.amount, "16.900 د.ب"); assert.equal(r.payment.to_number, undefined);
+      assert.match(r.payment.pay_link, /^https:\/\/997-laundry\.github\.io\/app\/\?t=[\w-]+\.[\w-]+&buy=p50$/);
+      return text(`ثبّتنا لك الباقة ✅ ادفع بضغطة 👇\n${r.payment.pay_link}`); }]);
+  await handle(hook(inbound("97333444444", "ابي باقة 50 وادفع بنفت")), PENV, { fetch: w.f, ai });
+  assert.match(w.sent[w.sent.length - 1].text.body, /app\/\?t=.+&buy=p50/);
+  assert.ok(w.msgs.some((m) => m.dir === "note" && /أُرسل له رابط دفع BenefitPay/.test(m.body)), "staff told the link was sent");
+  // a bad or missing key: payments stay off, the transfer number is used as before
+  const ai2 = fakeAI([
+    (p) => { assert.doesNotMatch(p.system[1].text, /الدفع برابط BenefitPay/); return tool("book_package", { package_name: "Package 50ps", customer_name: "نور", area: "الرفاع", address: "مجمع 906", day: "tomorrow", slot: "evening", pay: "benefitpay", notes: "" }); },
+    (p) => { const r = JSON.parse(p.messages[p.messages.length - 1].content[0].content); assert.equal(r.payment.pay_link, undefined); assert.equal(r.payment.to_number, "39599902"); return text("حوّل على 39599902"); }]);
+  await handle(hook(inbound("97333555555", "ابي باقة 50")), { ...ENV, TAP_SECRET_KEY: "oops" }, { fetch: w.f, ai: ai2 });
+});
+
 test("🎁 customer points at the Instagram gift offer without the code: activated at once; never «I don't see the offer»; booking adds the gift", async () => {
   const handle = await load(), w = world();
   w.settings.benefitPay = { number: "39599902" };

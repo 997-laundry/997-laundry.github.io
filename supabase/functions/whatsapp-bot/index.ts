@@ -145,7 +145,7 @@ function routeLine(settings) {
   return `\n🗓 جدول خط التوصيل (المناطق القريبة في نفس اليوم — ${SLOTS[rc.slot] || SLOTS.evening}):\n${days.map((d) => `- ${d}`).join("\n")}${routeList(rc.daily).length ? `\n- كل يوم: ${routeList(rc.daily).join("، ")}` : ""}\nلما تحجز استلام أو توصيل: اعرف منطقة العميل واقترح عليه أقرب يوم يمر فيه خطنا على منطقته (اليوم أو بكرة إذا متاح) — ولعميل الباقة المشوار على الخط مجاني حتى بعد ما تخلص مشاويره المجانية. إذا يبي يوم ثاني نقدر، والموظف يأكد الموعد. إذا منطقته مو في الجدول احجز عادي والموظف يرتّب.`;
 }
 
-function knowledge(settings, profile, garments) {
+function knowledge(settings, profile, garments, env) {
   // an item added by staff carries its own prices until the owner sets them in the price list (the price list wins)
   const own = {}; (garments || []).forEach((g) => { if (g && g.id && g.prices) Object.entries(g.prices).forEach(([sv, v]) => { own[`${g.id}_${sv}`] = v; }); });
   const prices = { ...own, ...(settings.prices || {}) }, active = settings.garmentActive || {}, svcOn = settings.serviceActive || {};
@@ -186,6 +186,7 @@ function knowledge(settings, profile, garments) {
     `\nالاستلام والتوصيل: ${dlv.on ? `متوفر. عميل بدون باقة: ${bd(dlv.fee)} للمشوار. عميل الباقة: مشاوير مجانية حسب باقته ثم ${bd(dlv.pkgFee)}${dlv.pkgRoute ? ` — إلا إذا كان على خط توصيلنا فالمشوار مجاني بدون رسوم حتى بعد ما تخلص مشاويره المجانية (الموظف يأكد إنه على الخط). هذي ميزة قوية لبيع الباقات: اذكرها بحماس كل ما عرضت الباقات أو قارنت بين الدفع بالقطعة والباقة` : ""}.${dlv.freeOver > 0 ? ` مجاني للطلب من ${bd(dlv.freeOver)}.` : ""} أوقات الاستلام: صباحاً 8–12، ظهراً 12–4، مساءً 4–8، ليلاً 8–12.` : "غير متوفر حالياً."}`,
     (() => { const bp = settings.benefitPay || {}, ib = String(bp.iban || "").replace(/\s+/g, "").toUpperCase().replace(/(.{4})/g, "$1 ").trim();
       return bp.number || ib ? `طرق الدفع: نقداً أو بالبطاقة عند الاستلام${bp.number ? `، أو BenefitPay على الرقم ${bp.number}${bp.name ? ` باسم ${bp.name}` : ""}` : ""}${ib ? `، أو تحويل للآيبان ${ib}` : ""} — مع كتابة رقم الطلب في ملاحظة التحويل.` : "الدفع: نقداً أو بالبطاقة أو BenefitPay عند الاستلام."; })(),
+    payOn(env) ? "💳 الدفع برابط BenefitPay: متوفر — بعد book_package مع pay=benefitpay يرجع لك رابط دفع بضغطة والمبلغ محدد فيه، والباقة تتفعّل تلقائياً بعد الدفع (بدون إيصال)." : "",
     routeLine(settings),
     cfg.areas ? `مناطق التوصيل: ${cfg.areas}` : "مناطق التوصيل: غير محددة في النظام — الموظف يؤكد التغطية عند تأكيد الموعد.",
     cfg.extra ? `\nمعلومات إضافية من المالك:\n${cfg.extra}` : "",
@@ -231,11 +232,11 @@ const RULES = `أنت «مساعد مغسلة 997» على واتساب — مو
 17) تطبيق العملاء: https://997-laundry.github.io/app/ — فيه متابعة الطلبات ورصيد الباقة وحجز الاستلام، والدخول عبر واتساب بضغطة (أو يرسل كلمة «دخول» هنا ويوصله رابط يدخل فيه مباشرة). اذكره باختصار مرة واحدة في المحادثة عندما يسأل العميل عن حالة طلبه أو باقته أو يحجز، ولا تكرره. (هذا الرابط مسموح رغم قاعدة الأرقام.)
 20) بيع الباقة وحجزها (أهم مهمة — العميل جاي من إعلان أو أرسل كود هدية أو كتب رقم مثل «50»): أنت بيّاع شاطر تقفل الاشتراك بنفسك، والترتيب إلزامي: الباقة ← الدفع ← العنوان ← الموعد ← التثبيت. لا تقول أبداً «الموظف يأكد الهدية» أو «الموظف يتواصل معك» بدل ما تكمل.
    أ) أول ما يختار عدد القطع: ثبّت الباقة بحماس في رسالة وحدة: اسمها + القطع بعد الهدية/العرض (مثلاً «50 + 25 هدية = 75 قطعة») + السعر + سعر القطعة ونسبة التوفير (احسبها من الأرقام) + الصلاحية + المشاوير المجانية. إذا في أكثر من باقة بنفس العدد (غسيل وكوي / كوي فقط) والسياق ما يحسم، اسأل سؤال واحد.
-   ب) مباشرة في نفس الرسالة اطلب الدفع قبل أي شي ثاني: «عشان نثبّت لك الباقة والهدية، حوّل [المبلغ] على BenefitPay [الرقم من بيانات المحل] وأرسل لنا صورة الإيصال هنا» — وقدّمها كميزة: الدفع المسبق يحجز الهدية باسمه ويخلي الباقة جاهزة أول ما نستلم ملابسه. إذا ما يقدر يدفع الحين اقبل «الدفع وقت الاستلام» بدون ضغط وكمل.
+   ب) مباشرة في نفس الرسالة اطلب الدفع قبل أي شي ثاني: «عشان نثبّت لك الباقة والهدية، حوّل [المبلغ] على BenefitPay [الرقم من بيانات المحل] وأرسل لنا صورة الإيصال هنا» — وقدّمها كميزة: الدفع المسبق يحجز الهدية باسمه ويخلي الباقة جاهزة أول ما نستلم ملابسه. إذا بيانات المحل فيها «الدفع برابط BenefitPay» فلا تطلب تحويل على الرقم ولا إيصال: قل له إن رابط الدفع يوصله مع تثبيت الطلب، وخذ pay=benefitpay ثم كمّل العنوان والموعد. إذا ما يقدر يدفع الحين اقبل «الدفع وقت الاستلام» بدون ضغط وكمل.
    ج) بعد الدفع (أو اختيار الدفع عند الاستلام): المنطقة والعنوان، واطلب «📍 الموقع» من واتساب (📎 ← الموقع) — إذا أرسل الموقع لا تطلب العنوان. الاسم فقط إذا عميل جديد.
    د) موعد الاستلام: اليوم + الفترة (صباحاً/ظهراً/مساءً/ليلاً) — اقترح أقرب فترة متاحة اليوم.
    هـ) لخّص كل شي في رسالة قصيرة واسأل «أثبّت لك؟» ← بعد الموافقة استخدم book_package (وليس request_pickup) مع pay=benefitpay إذا دفع أو بيدفع الحين.
-   و) بعد النجاح: الطلب وصل للمحل والموظف يأكد موعد الاستلام. إذا BenefitPay وما أرسل الإيصال بعد: ذكّره بالمبلغ والرقم من نتيجة الأداة. لا تقل إن الباقة تفعّلت — تتفعّل بعد تأكد الموظف من الدفع.
+   و) بعد النجاح: الطلب وصل للمحل والموظف يأكد موعد الاستلام. إذا نتيجة الأداة فيها pay_link: حطه في ردك كما هو في سطر لحاله («اضغط هنا وادفع ببنفت بضغطة — المبلغ محدد 👇») وقل إن الباقة تتفعّل تلقائياً أول ما يدفع. إذا BenefitPay وما أرسل الإيصال بعد: ذكّره بالمبلغ والرقم من نتيجة الأداة. لا تقل إن الباقة تفعّلت — تتفعّل بعد تأكد الموظف من الدفع.
    ز) قطع الباقة رصيد: تستخدمه على أكثر من طلب ومشوار لين تخلص القطع أو تنتهي الصلاحية (مو مرة وحدة ولا كل شهر) — جاوب هذا بنفسك بثقة، ولما تخلص القطع يجدّد العميل الباقة.
    ح) أول ما يكون عندك الباقة + الموقع/العنوان + اليوم والوقت والعميل وافق (أي، تمام، أوكي، ثبّت، ايوا): استخدم book_package فوراً. ممنوع تستخدم leave_message أو request_human بدل الحجز، وممنوع تقول «تركت رسالة للموظف» عن طلب باقة أو استلام — الحجز نفسه يوصل للموظف كتنبيه.
    التسويق والتحصيل في كل رسالة (بذكاء وبدون إلحاح ممل): كل رد في المحادثة لازم يقرّب العميل من الاشتراك — اختمه بخطوة وحدة واضحة (اختر الباقة · حوّل المبلغ · أرسل موقعك · اختر الموعد) ومعها سبب مقنع واحد يتغيّر كل مرة: الهدية لفترة محدودة، توفير سعر القطعة، الاستلام والتوصيل مجاناً من البيت، التوصيل المجاني على خطنا، ما تحتاج تطلع من البيت. إذا تردد أو سأل سؤال جانبي: جاوبه باختصار ثم ارجع للخطوة الناقصة. إذا اختفى بعد ما اختار باقة وكتب لاحقاً أي شي، كمّل من الخطوة اللي وقف عندها.
@@ -396,6 +397,15 @@ async function appLoginLink(env, phone, ttlMs = 30 * 60e3) {
   const site = String(env.SITE_URL || "https://997-laundry.github.io/").replace(/\/?$/, "/");
   return `${site}app/?t=${body}.${sig}`;
 }
+// 💳 one-tap BenefitPay (Tap Payments) — on once TAP_SECRET_KEY is saved in Supabase secrets (same rule as customer-api)
+const payOn = (env) => /^sk_(live|test)_[A-Za-z0-9]{10,}$/.test(String((env && env.TAP_SECRET_KEY) || ""));
+// a link that signs the customer into the app and opens the BenefitPay page for this package at once (price set by the server)
+async function packagePayLink(env, phone, cust, defId) {
+  const site = String(env.SITE_URL || "https://997-laundry.github.io/").replace(/\/?$/, "/");
+  const fresh = cust && cust.appKey && /^[A-Za-z0-9_-]{16,64}$/.test(cust.appKey) && Date.now() - new Date(cust.appKeyAt || 0).getTime() < 110 * 86400e3;
+  const base = fresh ? `${site}app/?k=${cust.appKey}` : await appLoginLink(env, phone, 3 * 86400e3);
+  return `${base}&buy=${encodeURIComponent(defId)}`;
+}
 // 📱 app line under the assistant's reply (known customers, once per 12 h so a chat isn't flooded): the customer's own
 // link from the system (?k=, made when staff message them) or else a signed one-tap link valid 7 days
 const APP_IN_TEXT = /997-laundry\.github\.io\/app\/|\/app\/\?[kt]=/;
@@ -489,9 +499,11 @@ async function runTool(name, input, ctx) {
     }
     if (claimImplicit) { const cid = uid(); await D.post("records", { shop_id: shop, collection: "gift_claims", record_id: cid, data: { id: cid, code: g.code, bonus: g.bonus, pkgIds: g.pkgIds, customerId: c.id, customerName: c.name, phone, status: "new", source: "whatsapp", createdAt: new Date().toISOString() } }, "return=minimal").catch((e) => console.error("claim", e && e.message)); }
     const bp = settings.benefitPay || {}, payNow = input.pay === "benefitpay" && !!bp.number;
+    let payLink = "";
+    if (payOn(ctx.env) && input.pay === "benefitpay") { try { payLink = await packagePayLink(ctx.env, phone, c, def.id); } catch (e) { console.error("pay link", e && e.message); } }
     const pkgBuy = { packageId: def.id, name: def.name, price, pieces, basePieces: Math.floor(Number(def.pieceCount)), ...(o ? { offerId: o.id, offerTitle: o.title } : {}), ...(g ? { giftCode: g.code, giftBonus: g.bonus } : {}), pay: input.pay === "benefitpay" ? "benefitpay" : "on_pickup", at: new Date().toISOString() };
     const where = [input.area, input.address].filter((x) => String(x || "").trim()).join(" — ");
-    const summary = `🛒 طلب اشتراك باقة «${def.name}» — ${pieces} قطعة${g ? ` (🎁 ${g.code} +${g.bonus})` : ""} — ${bd(price)} — ${pkgBuy.pay === "benefitpay" ? "💳 يدفع BenefitPay الحين (تأكد من وصول المبلغ)" : "💵 يدفع وقت الاستلام"} — استلام ${day} ${SLOTS[input.slot] || input.slot} — ${where}${input.notes ? ` — ${input.notes}` : ""}`;
+    const summary = `🛒 طلب اشتراك باقة «${def.name}» — ${pieces} قطعة${g ? ` (🎁 ${g.code} +${g.bonus})` : ""} — ${bd(price)} — ${pkgBuy.pay === "benefitpay" ? (payLink ? "💳 أُرسل له رابط دفع BenefitPay — الباقة تتفعّل تلقائياً بعد الدفع" : "💳 يدفع BenefitPay الحين (تأكد من وصول المبلغ)") : "💵 يدفع وقت الاستلام"} — استلام ${day} ${SLOTS[input.slot] || input.slot} — ${where}${input.notes ? ` — ${input.notes}` : ""}`;
     ctx.flag = "pickup";
     ctx.patch = { ...(ctx.patch || {}), waiting: true };
     ctx.note = summary;
@@ -504,7 +516,7 @@ async function runTool(name, input, ctx) {
       await D.post("records", { shop_id: shop, collection: "suspended_orders", record_id: id, data: req }, "return=minimal");
     } else ctx.note = `${summary}\n📥 العميل عنده موعد استلام مفتوح من قبل (${open.date || "بأقرب وقت"} ${SLOTS[open.slot] || ""}) — لم يُضف حجز ثانٍ`;
     return { ok: true, status: open ? "PACKAGE REQUEST SENT — the customer already had an open pickup; staff were told (no second pickup booked)" : "PACKAGE + PICKUP REQUEST SENT — staff confirm the pickup time and activate the package after payment (not active yet)", package: def.name, pieces, price: bd(price), ...(g ? { gift: `+${g.bonus} قطعة (${g.code})` } : {}), pickup: `${day} ${SLOTS[input.slot] || input.slot}`,
-      payment: payNow ? { how: "BenefitPay", to_number: bp.number, ...(bp.name ? { name: bp.name } : {}), amount: bd(price), note_to_write: `باقة ${c.name}`, after: "ask the customer to send the receipt screenshot here" } : input.pay === "benefitpay" ? { how: "BenefitPay number not set in the system — tell the customer to pay at pickup or that staff will send the payment details" } : { how: "cash or card at pickup", amount: bd(price) } };
+      payment: payLink ? { how: "BenefitPay one-tap link", pay_link: payLink, amount: bd(price), say: "put pay_link in your reply exactly as it is, on its own line: one tap opens BenefitPay with the amount already set; the package activates automatically once paid (no receipt needed)" } : payNow ? { how: "BenefitPay", to_number: bp.number, ...(bp.name ? { name: bp.name } : {}), amount: bd(price), note_to_write: `باقة ${c.name}`, after: "ask the customer to send the receipt screenshot here" } : input.pay === "benefitpay" ? { how: "BenefitPay number not set in the system — tell the customer to pay at pickup or that staff will send the payment details" } : { how: "cash or card at pickup", amount: bd(price) } };
   }
   if (name === "request_delivery") {
     const today = bhNow().date;
@@ -746,7 +758,7 @@ async function handleValue(env, deps, value) {
       await D.patch(`wa_threads?shop_id=eq.${shop}&phone=eq.${phone}`, { mode: "bot" }); // the chat stays flagged for staff (waiting)
     }
     const fromAd = !ex && !!(ref || adCode); // first message of a new chat that came from an ad / a post code
-    const ctx = { D, shop, phone, cust, thread, settings, text, patch: null, note: null, flag: null, gift: null };
+    const ctx = { D, shop, phone, cust, thread, settings, text, env, patch: null, note: null, flag: null, gift: null };
     // 🎁 a gift code in this message — or sent earlier in the chat (so a later pickup request still carries it)
     ctx.gift = media ? null : await giftCodeIn(D, shop, settings, text, cust).catch((e) => { console.error("gift code", e && e.message); return null; });
     const giftNow = !!ctx.gift;
@@ -799,7 +811,7 @@ async function handleValue(env, deps, value) {
       const last = msgs[msgs.length - 1];
       if (last && last.role === "user") last.content = [{ type: "text", text: ctxText }, ...(typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content)];
       else msgs.push({ role: "user", content: ctxText });
-      const system = [{ type: "text", text: RULES }, { type: "text", text: `بيانات المحل (المصدر الوحيد للأسعار والخدمات):\n${knowledge(settings, profile, garments)}`, cache_control: { type: "ephemeral" } }];
+      const system = [{ type: "text", text: RULES }, { type: "text", text: `بيانات المحل (المصدر الوحيد للأسعار والخدمات):\n${knowledge(settings, profile, garments, env)}`, cache_control: { type: "ephemeral" } }];
       try {
         const out = await askClaude(deps.ai, env, system, msgs, ctx);
         reply = out.text || (out.refusal ? "عذراً، ما أقدر أساعد في هذا الطلب. تبي أحولك للموظف؟" : "");

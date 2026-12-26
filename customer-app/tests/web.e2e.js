@@ -46,7 +46,7 @@ function reply(body) {
     case "order": return { order: { ...ORDERS.find((o) => o.id === body.id), items: [{ ar: "ثوب", en: "Thobe", serviceAr: "غسيل وكي", serviceEn: "Wash & Iron", qty: 4, total: 2, fromPackage: false, value: 2, urgent: true }, { ar: "غترة", en: "Ghutra", serviceAr: "كي", serviceEn: "Iron", qty: 2, total: 0, fromPackage: true, value: 0.6, urgent: false }], extras: [], subtotal: 2.4, discount: 0, urgentFee: 0, packageValue: 0.6, history: [{ status: "received", at: new Date().toISOString() }] } };
     case "book_pickup": case "request_delivery": case "feedback": return { ok: true };
     case "pay_info": return { on: true, methods: ["benefitpay"] };
-    case "pay_start": return body.kind === "order" ? (body.orderId === "o2" ? { ok: true, id: "pay_0123456789abcdef0123456a", url: "https://checkout.tap.company/?token=O", amount: 1 } : { __status: 400, error: "bad order" }) : body.kind === "owed" ? { ok: true, id: "pay_0123456789abcdef01234567", url: "https://checkout.tap.company/?token=TEST", amount: 3.4 } : { __status: 400, error: "bad" };
+    case "pay_start": return body.kind === "order" ? (body.orderId === "o2" ? { ok: true, id: "pay_0123456789abcdef0123456a", url: "https://checkout.tap.company/?token=O", amount: 1 } : { __status: 400, error: "bad order" }) : body.kind === "owed" ? { ok: true, id: "pay_0123456789abcdef01234567", url: "https://checkout.tap.company/?token=TEST", amount: 3.4 } : body.kind === "package" && body.packageId === "p1" ? { ok: true, id: "pay_0123456789abcdef0123456b", url: "https://checkout.tap.company/?token=PKG", amount: 16.9 } : { __status: 400, error: "bad" };
     case "pay_check": return body.id === "pay_0123456789abcdef01234567" ? { status: "paid", amount: 3.4, target: "owed" } : { __status: 404, error: "not found" };
     default: return { error: "unknown" };
   }
@@ -167,6 +167,12 @@ function reply(body) {
   check("a reset / old personal link lands on sign-in with a clear message", /رابطك الشخصي تغيّر/.test(await text()) && /الدخول عبر واتساب/.test(await text()));
   await page.evaluate(() => localStorage.setItem("l997c_token", "tok")); await page.goto(base + "?k=OldKeyOldKeyOldKey_00"); await page.waitForTimeout(2000);
   check("an old link never signs out a customer who is already in", /هلا والله أم/.test(await text()));
+
+  // ---- 💳 the WhatsApp booking link (…?k=…&buy=<package>): signs in and opens BenefitPay for that package in one tap ----
+  await fresh(); const tapHits = []; page.on("request", (r) => { if (/checkout\.tap\.company\/\?token=PKG/.test(r.url())) tapHits.push(r.url()); });
+  await page.goto(base + "?k=MyOwnKey_0123456789ab&buy=p1"); await page.waitForTimeout(3500);
+  check("💳 booking link → BenefitPay page for the package, amount set by the server", tapHits.length >= 1 && calls.some((c) => c.action === "pay_start" && c.kind === "package" && c.packageId === "p1" && c.amount === undefined), JSON.stringify(calls.filter((c) => c.action === "pay_start").slice(-1)));
+  check("…started once only", calls.filter((c) => c.action === "pay_start" && c.packageId === "p1").length === 1);
 
   // ---- the browser reloads the page while the customer is in WhatsApp: the pending code survives ----
   await fresh(); await page.goto(base); await page.waitForTimeout(1200);

@@ -25,6 +25,14 @@ function orderFromUrl(): string {
   if (Platform.OS !== "web") return "";
   try { const v = new URL(window.location.href).searchParams.get("order") || ""; return /^[A-Za-z0-9_-]{4,64}$/.test(v) ? v : ""; } catch { return ""; }
 }
+// a package booked on WhatsApp: the assistant's link (…/app/?k=…&buy=<package>) opens BenefitPay for it with one tap
+function buyFromUrl(): string {
+  if (Platform.OS !== "web") return "";
+  try { const v = new URL(window.location.href).searchParams.get("buy") || ""; return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : ""; } catch { return ""; }
+}
+function dropBuyFromUrl() {
+  try { const u = new URL(window.location.href); if (!u.searchParams.has("buy")) return; u.searchParams.delete("buy"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); } catch { /* ignore */ }
+}
 function dropOrderFromUrl() {
   try { const u = new URL(window.location.href); if (!u.searchParams.has("order")) return; u.searchParams.delete("order"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); } catch { /* ignore */ }
 }
@@ -88,6 +96,17 @@ export function PayProvider({ children }: { children: React.ReactNode }) {
       setError(e?.message === "nothing to pay" ? "nothing" : e?.status === 503 ? "off" : e?.message === "offline" ? "offline" : "error");
     } finally { setBusy(false); }
   }, [token, busy, check]);
+
+  // the WhatsApp booking link: once signed in and payments are on, go straight to the BenefitPay page (amount set by the server)
+  const bought = useRef(false);
+  useEffect(() => {
+    if (!token || !on || bought.current) return;
+    const id = buyFromUrl();
+    if (!id) return;
+    bought.current = true;
+    dropBuyFromUrl();
+    start("package", id);
+  }, [token, on, start]);
 
   return <Ctx.Provider value={{ on, busy, result, error, start, dismiss: () => { setResult(null); setError(""); } }}>{children}</Ctx.Provider>;
 }
