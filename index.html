@@ -10666,6 +10666,7 @@ root.toQR997 = exports.toQR;
   }
   // يتحقق من مدخلات الدفع ويسجّلها على الطلب ثم يستدعي onDone(now).
   // يرجع false عند خطأ بالإدخال (تبقى النافذة مفتوحة). الآجل/الجزئي مسموح مباشرة ويُسجَّل باسم الموظف.
+  let zeroPayWarned = "";
   function applyOrderPayment(order, cust, v, what, onDone) {
     const total = order.payment.total;
     const method = v.method;
@@ -10678,6 +10679,12 @@ root.toQR997 = exports.toQR;
     { const bad = bpRefProblem(method, v.ref); if (bad) { toast(bad); document.getElementById("qf_ref")?.focus(); return false; } }
     let overpay = 0;
     if (method !== "balance" && method !== "unpaid" && paid > total) { overpay = round3(paid - total); paid = total; }
+    // an order fully covered by a package (total 0): money typed here would only become customer credit — usually the package price entered a second time
+    if (overpay > 0 && !(total > 0) && zeroPayWarned !== order.id + "|" + overpay) {
+      zeroPayWarned = order.id + "|" + overpay;
+      toast(lang !== "ar" ? `⚠ Order #${order.number} is covered by the package (total 0). ${money(overpay)} would be added to the customer's credit. A package paid at sale is already recorded — enter 0. Press again only if the customer really left extra money as credit.` : `⚠ الطلب #${order.number} مغطى بالباقة (إجماليه صفر). ${money(overpay)} بتنضاف رصيد للعميل. إذا الباقة انباعت ودفعها انسجل وقت البيع، لا تكتب أي مبلغ (خله 0). اضغط مرة ثانية بس إذا العميل فعلاً ترك فلوس زيادة كرصيد.`);
+      return false;
+    }
     const owed = method === "balance" ? 0 : round3(Math.max(0, total - paid));
     const finalize = (sup, overridden) => {
       if (order.paymentConfirmed) { toast("تم تأكيد دفع هذا الطلب مسبقاً"); return; }
@@ -11763,6 +11770,14 @@ root.toQR997 = exports.toQR;
         if (v.type !== "credit" && !v.note) { toast(BX("e_note")); return false; }
         // نفس المبلغ لنفس العميل خلال آخر 10 دقائق (من أي جهاز) — غالباً تسجيل مكرر لنفس الدفعة: تأكيد بضغطة ثانية
         if (v.type === "credit") {
+          // a package sold to this customer in the last 24h for this same price and already paid at the sale (cash / card / BenefitPay) — a deposit now would count the money twice
+          const pk = ledger.find((tx) => tx.customerId === c.id && tx.type === "package_purchase" && !tx.reversedBy && round3(tx.price) === amountRaw && !["balance", "unpaid", "credit"].includes(tx.method) && Date.now() - new Date(tx.at).getTime() < 86400000);
+          const pkKey = "pkg|" + c.id + "|" + amountRaw;
+          if (pk && dupWarned !== pkKey) {
+            dupWarned = pkKey;
+            toast(lang !== "ar" ? `⚠ ${c.name} bought a package for ${money(amountRaw)} at ${fmtDT(pk.at)} and it was already recorded as paid (${paymentLabel(pk.method)}). Don't deposit the package price again. Press again only if this is separate extra money for her credit.` : `⚠ ${c.name} اشترت باقة بـ ${money(amountRaw)} الساعة ${fmtDT(pk.at)} ودفعها انسجل وقت البيع (${paymentLabel(pk.method)}). لا تودع سعر الباقة مرة ثانية. اضغط مرة ثانية بس إذا هذي فلوس زيادة منفصلة للرصيد.`);
+            return false;
+          }
           const same = ledger.find((tx) => tx.customerId === c.id && tx.type === "credit" && !tx.reversedBy && round3(tx.amount) === amountRaw && Date.now() - new Date(tx.at).getTime() < 600000);
           const key = c.id + "|" + amountRaw;
           if (same && dupWarned !== key) {

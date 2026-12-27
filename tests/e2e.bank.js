@@ -22,6 +22,7 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
     const ord = (id, num, paid, h, ref) => ({ id, number: num, customerId: "c1", status: "delivered", items: [{ clothingId: "shirt", serviceId: "iron", qty: 1, unit: paid, total: paid }], payment: { subtotal: paid, total: paid, paid, method: "benefitpay", outstanding: 0, ...(ref ? { ref } : {}) }, paymentConfirmed: true, paidAt: H(h), createdAt: H(h + 1), statusHistory: [] });
     localStorage.setItem("l997_orders", JSON.stringify([
       ord("o1", "00001", 2.8, 30, "ABCO260000000001"), ord("o2", "00002", 0.56, 20), ord("o3", "00003", 1.4, 20), ord("o4", "00004", 3.5, 10),
+      { id: "o0", number: "00010", customerId: "c1", status: "received", items: [{ clothingId: "shirt", serviceId: "iron", qty: 1, unit: 0, total: 0, fromPackageId: "pk_x" }], payment: { subtotal: 0, total: 0, paid: 0, method: "unpaid", outstanding: 0 }, paymentConfirmed: false, createdAt: H(3), statusHistory: [] },
       { id: "o9", number: "00009", customerId: "c1", status: "received", payLater: true, items: [{ clothingId: "shirt", serviceId: "iron", qty: 1, unit: 1.5, total: 1.5 }], payment: { subtotal: 1.5, total: 1.5, paid: 0, method: "unpaid", outstanding: 1.5 }, paymentConfirmed: false, createdAt: H(3), statusHistory: [] },
     ]));
     localStorage.setItem("l997_settings", JSON.stringify({ packageDefs: [{ id: "p50", name: "غسيل وكوي 50", serviceType: "washiron", pieceCount: 50, price: 16.9, validDays: 60, dlvTrips: 4, dlvPeriod: "total", garments: [] }] }));
@@ -69,6 +70,22 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   check("order paid in advance online → marked paid by BenefitPay (nothing to collect at pickup)", o9.paymentConfirmed === true && o9.payment.method === "benefitpay" && o9.payment.paid === 1.5 && o9.payment.online === true, JSON.stringify(o9.payment));
   check("never recorded twice (reload / second device)", led.filter((t) => String(t.id).startsWith("olp_")).length === 2 && (await ls("l997_customers")).find((c) => c.id === "c1").balance === 2 && (await ls("l997_orders")).find((o) => o.id === "o9").payment.paid === 1.5);
   check("activity log names the online payment", (await page.evaluate(() => localStorage.getItem("l997_activity") || "")).includes("ببنفت باي من التطبيق"));
+  // a package already paid at the sale: depositing the same price again is stopped with a warning (no double counting)
+  await page.evaluate(() => document.querySelector('.nav-item[data-page="balances"]').click()); await wait(300);
+  await page.click('[data-bact="dep"][data-id="c1"]'); await wait(250);
+  await page.fill("#qf_amount", "16.900"); await page.click("#quickFormSubmitBtn"); await wait(300);
+  check("deposit of a package price already paid at the sale → warned, not saved", (await page.isVisible("#quickFormSubmitBtn")) && /لا تودع سعر الباقة/.test(await page.textContent("#toast")) && (await ls("l997_customers")).find((c) => c.id === "c1").balance === 2, await page.textContent("#toast"));
+  await page.click("#quickFormCancelBtn"); await wait(200);
+  // an order fully covered by a package (total 0): typing the package price as «received» is stopped with a warning
+  await page.evaluate(() => document.querySelector('.nav-item[data-page="orders"]').click()); await wait(300);
+  await page.click('#ordersBody tr:has-text("#00010") [data-view]'); await wait(300);
+  await page.click("#advanceStatusBtn"); await wait(250);
+  await page.selectOption("#qf_method", "cash"); await page.fill("#qf_paid", "10.900"); await page.click("#quickFormSubmitBtn"); await wait(300);
+  const o0 = (await ls("l997_orders")).find((o) => o.id === "o0");
+  check("money typed on an order the package covers (total 0) → warned, not turned into credit", (await page.isVisible("#quickFormSubmitBtn")) && /مغطى بالباقة/.test(await page.textContent("#toast")) && o0.status === "received" && !((await ls("l997_ledger")) || []).some((t) => t.orderId === "o0"), await page.textContent("#toast"));
+  await page.fill("#qf_paid", "0"); await page.click("#quickFormSubmitBtn"); await wait(300);
+  check("…with 0 the order is made ready normally", (await ls("l997_orders")).find((o) => o.id === "o0").status === "ready");
+  await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); }); await wait(150);
   await page.evaluate(() => document.querySelector('.nav-item[data-page="reports"]').click()); await wait(200);
   await page.evaluate(() => document.querySelector('#reportTypeTabs [data-report="bank"]').click()); await wait(300);
   const txt = () => page.textContent("#reportContent");
