@@ -49,6 +49,7 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   await page.fill("#au_name", "Owner"); await page.fill("#au_user", "owner"); await page.fill("#au_pw", PW); await page.fill("#au_pw2", PW);
   await page.click("#au_form button[type=submit]"); await page.check("#au_saved"); await page.click("#au_next");
   await page.waitForSelector("body:not(.auth-locked)");
+  check("after sign-in the first page is «New order»", await page.evaluate(() => !!document.querySelector("#page-new-order.active")));
   // 💳 BenefitPay payments made in the customer app (verified by the server) are recorded once, automatically
   await wait(400);
   let led = await ls("l997_ledger") || [];

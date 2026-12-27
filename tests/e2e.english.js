@@ -89,7 +89,7 @@ const AR = /[؀-ۿ]+(?:[\s؀-ۿ«»،؛؟.\-—:()]*[؀-ۿ]+)*/g;
   // back to Arabic: page reloads and original Arabic text returns
   await Promise.all([page.waitForEvent("load"), page.selectOption("#langSelectTop", "ar")]);
   await page.waitForSelector("body:not(.auth-locked)");
-  check("switching back to Arabic restores the Arabic interface", /الرئيسية/.test(await page.textContent("#pageTitle")) && (await page.evaluate(() => document.documentElement.dir)) === "rtl");
+  check("switching back to Arabic restores the Arabic interface", /طلب جديد|الرئيسية/.test(await page.textContent("#pageTitle")) && (await page.evaluate(() => document.documentElement.dir)) === "rtl");
   check("no JavaScript errors", errors.length === 0, errors.slice(0, 3).join(" | "));
   await browser.close();
   console.log(failures ? `\n${failures} check(s) FAILED` : "\nALL ENGLISH CHECKS PASSED");
