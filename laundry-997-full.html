@@ -9232,8 +9232,11 @@ root.toQR997 = exports.toQR;
   const pendingClaimsFor = (custId) => giftClaims.filter((g) => g.customerId === custId && g.status === "new");
   function applyGiftClaims() {
     if (!me || !giftClaims.length) return 0;
-    let n = 0;
+    let n = 0, fixed = 0;
     giftClaims.filter((g) => g.status === "new" && g.customerId).forEach((g) => {
+      // a gift lands once: if any package already carries this claim (sold with the code, or added on another device / an older synced copy), only mark it applied
+      const on = customerPackages.find((p) => p.claimId === g.id || (p.giftClaims || []).some((x) => x.id === g.id));
+      if (on) { Object.assign(g, { status: "applied", packageId: on.id, appliedAt: g.appliedAt || on.purchasedAt || new Date().toISOString() }); fixed++; return; }
       const c = customers.find((x) => x.id === g.customerId); if (!c) return;
       const fits = (cp) => { const d = settings.packageDefs.find((x) => x.id === cp.defId); return !(g.pkgIds || []).length ? !(d && d.private) : (g.pkgIds || []).includes(cp.defId); };
       const cp = activePackagesForCustomer(c.id).find(fits); if (!cp) return;
@@ -9245,7 +9248,7 @@ root.toQR997 = exports.toQR;
       logActivity(`🎁 كود ${g.code} (واتساب): +${b} قطعة مجاناً أُضيفت لباقة «${cp.name}» — ${c.name}`);
       n++;
     });
-    if (n) { save("l997_gift_claims", giftClaims); persistAll(); }
+    if (n || fixed) { save("l997_gift_claims", giftClaims); persistAll(); }
     return n;
   }
 

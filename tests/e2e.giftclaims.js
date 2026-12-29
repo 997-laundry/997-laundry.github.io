@@ -82,6 +82,17 @@ function check(name, cond, detail) { console.log(`${cond ? "PASS" : "FAIL"}  ${n
   check("Mona's package = 80 + 15", cpM && cpM.totalPieces === 95 && cpM.claimId === "g2", JSON.stringify(cpM));
   claims = await ls("l997_gift_claims");
   check("claim consumed", claims.find((g) => g.id === "g2").status === "applied");
+  /* 3b) an older synced copy of the same claim (still «new») arrives after the sale: the pieces must not be added twice */
+  await page.evaluate(() => {
+    const cl = JSON.parse(localStorage.getItem("l997_gift_claims"));
+    cl.find((g) => g.id === "g2").status = "new"; delete cl.find((g) => g.id === "g2").packageId;
+    localStorage.setItem("l997_gift_claims", JSON.stringify(cl));
+    window.L997CloudHost.refresh();
+  });
+  await wait(400);
+  const cpM2 = (await ls("l997_customer_packages")).find((p) => p.customerId === "c2");
+  check("stale claim copy after the sale: package stays 95 (no double gift)", cpM2.totalPieces === 95 && cpM2.remainingPieces === 95 && !(cpM2.giftClaims || []).length, JSON.stringify(cpM2));
+  check("stale claim copy is marked applied to that package", (await ls("l997_gift_claims")).find((g) => g.id === "g2").status === "applied" && (await ls("l997_gift_claims")).find((g) => g.id === "g2").packageId === cpM2.id);
 
   /* 4) promo campaign with the code */
   await closeAll(); await nav("loyalty"); await wait(300);
